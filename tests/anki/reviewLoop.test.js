@@ -179,6 +179,47 @@ describe('createReviewLoop', () => {
         assert.equal(loop.phase, PHASE.IDLE);
     });
 
+    test('starting over while listening closes the microphone first and keeps only the new take', async () => {
+        // "Hear it again" on the front side: the cue must not play into an open
+        // microphone, and whatever the first turn caught is not the answer.
+        const seen = [];
+        let takes = 0;
+        const host = makeHost({
+            closeMic: async () => {
+                host.calls.push('closeMic');
+                takes += 1;
+                return `take-${takes}`;
+            },
+            reveal: (result) => seen.push(result),
+        });
+        const loop = createReviewLoop(host);
+
+        const first = loop.start();
+        await settle();
+        assert.equal(loop.phase, PHASE.LISTENING);
+
+        const second = loop.start();
+        await settle();
+        await first;
+        assert.equal(loop.phase, PHASE.LISTENING);
+        assert.deepEqual(host.calls, [
+            'playPrompt',
+            'openMic',
+            'detect',
+            'stopDetect',
+            'closeMic',
+            'playPrompt',
+            'openMic',
+            'detect',
+        ]);
+
+        host.endDetection('speech');
+        await second;
+
+        assert.equal(host.calls.filter((name) => name === 'closeMic').length, 2);
+        assert.deepEqual(seen, [{ reason: 'speech', recording: 'take-2' }]);
+    });
+
     test('resumeAtAnswer picks up where a page reload left off', async () => {
         const host = makeHost();
         const loop = createReviewLoop(host);

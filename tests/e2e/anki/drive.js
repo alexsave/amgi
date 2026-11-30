@@ -143,7 +143,18 @@ async function dominantColor(page) {
     return page.evaluate(() => {
         const canvas = document.querySelector('[data-amgi-visualizer]');
         if (!canvas || !canvas.width) return null;
-        const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
+        // Read through a copy made for reading: the card's own context is drawn
+        // into every frame and never read by the card, so reading it here made
+        // Chrome warn that it should have been created for readback.
+        if (!window.__amgiReadback) {
+            window.__amgiReadback = document.createElement('canvas');
+        }
+        const copy = window.__amgiReadback;
+        copy.width = canvas.width;
+        copy.height = canvas.height;
+        const reader = copy.getContext('2d', { willReadFrequently: true });
+        reader.drawImage(canvas, 0, 0);
+        const { data } = reader.getImageData(0, 0, canvas.width, canvas.height);
         let r = 0;
         let g = 0;
         let b = 0;
@@ -675,6 +686,90 @@ async function withoutCueAudio(browser, port, logs) {
  * template can stop Anki from winning the race, so the recording has to
  * survive it.
  */
+async function hearItAgainWhileRecording(browser, port, logs) {
+    process.stdout.write('\nhearing the cue again while the microphone is open\n');
+    const page = await browser.newPage();
+    watch(page, logs);
+    // 1.5s of room tone before each take's "speech", so there is time to miss
+    // the cue and press the button before anything is said.
+    await page.evaluateOnNewDocument(fakeVoiceScript({ leadMs: 1500, speechMs: 1000 }));
+    // Every stream the card is handed, so the drive can tell a closed
+    // microphone from one left live behind the replay.
+    await page.evaluateOnNewDocument(() => {
+        window.__streams = [];
+        const open = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+        navigator.mediaDevices.getUserMedia = async (constraints) => {
+            const stream = await open(constraints);
+            window.__streams.push(stream);
+            return stream;
+        };
+    });
+    await startReview(page, port);
+
+    const replay = () =>
+        page.evaluate(() => {
+            const button = document.querySelector('[data-amgi-action="replay-cue"]');
+            return { present: !!button, shown: !!button && !button.hidden, text: button ? button.textContent.trim() : '' };
+        });
+
+    await waitFor(page, () => window.phaseIs('prompt'), { label: 'the prompt phase' });
+    const duringPrompt = await replay();
+    check('the button is not offered while the cue is still playing', duringPrompt.present && !duringPrompt.shown, JSON.stringify(duringPrompt));
+
+    await waitFor(page, () => window.phaseIs('listening'), { label: 'the microphone to open' });
+    const duringListening = await replay();
+    check(
+        'while recording, "Hear it again" is offered',
+        duringListening.shown && duringListening.text === 'Hear it again',
+        JSON.stringify(duringListening)
+    );
+
+    await page.click('[data-amgi-action="replay-cue"]');
+    await waitFor(page, () => window.phaseIs('prompt'), { label: 'the replay to start the cue over' });
+    const restarted = await page.evaluate(() => {
+        const cue = document.querySelector('[data-amgi-cue-audio] audio');
+        const first = window.__streams[0];
+        return {
+            streams: window.__streams.length,
+            firstClosed: !!first && first.getTracks().every((track) => track.readyState === 'ended'),
+            recorderGone: !window.__amgi.recorder,
+            cuePlaying: !!cue && !cue.paused,
+            cueAt: cue ? cue.currentTime : null,
+            recording: !document.querySelector('[data-amgi-status-recording]').hidden,
+            commands: window.harness.commands.map((entry) => entry.command),
+        };
+    });
+    check('pressing it closes the microphone before the cue plays', restarted.firstClosed && restarted.recorderGone, JSON.stringify(restarted));
+    check('the recording indicator goes away with it', !restarted.recording, JSON.stringify(restarted));
+    check('the cue plays again from the start', restarted.cuePlaying && restarted.cueAt < 0.5, JSON.stringify(restarted));
+    check('nothing is revealed by it', restarted.commands.length === 0, JSON.stringify(restarted.commands));
+
+    await waitFor(page, () => window.phaseIs('listening'), { label: 'a fresh turn after the replay' });
+    check(
+        'then a fresh turn opens a new microphone',
+        await page.evaluate(() => window.__streams.length === 2 && window.__streams[1].getTracks().every((t) => t.readyState === 'live'))
+    );
+    check('and the button is offered again for another listen', (await replay()).shown);
+
+    // The button just clicked still has focus: space must end the turn, as it
+    // does everywhere on the front, not press "Hear it again" a second time.
+    await sleep(2000);
+    await page.keyboard.press('Space');
+    await waitFor(page, () => window.phaseIs('answer'), { label: 'space to end the fresh turn' });
+    const answered = await page.evaluate(() => ({
+        streams: window.__streams.length,
+        commands: window.harness.commands.map((entry) => entry.command),
+    }));
+    check('space on the focused button ends the turn instead of replaying', answered.streams === 2, JSON.stringify(answered));
+    check('the answer is revealed once', answered.commands.join(',') === 'ans', JSON.stringify(answered.commands));
+    await waitFor(page, () => !!(window.__amgi && window.__amgi.recordingUrl), { label: 'the second take to be kept' });
+    check(
+        'the take from the fresh turn is offered as "Hear yourself"',
+        await page.evaluate(() => !document.querySelector('[data-amgi-action="replay-you"]').hidden)
+    );
+    await page.close();
+}
+
 async function whenAnkiRevealsFirst(browser, port, logs) {
     process.stdout.write('\nwhen Anki reveals the answer mid-recording\n');
     const page = await browser.newPage();
@@ -816,6 +911,7 @@ async function main() {
             withoutCueAudio,
             withoutAudioContext,
             whenAnkiRevealsFirst,
+            hearItAgainWhileRecording,
         ]) {
             await run(browser, port, logs);
         }

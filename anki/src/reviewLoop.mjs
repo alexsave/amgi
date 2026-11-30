@@ -122,6 +122,11 @@ export function createReviewLoop(host = {}) {
     // Once the microphone has been refused there is no point asking again on
     // every card: the prompt would fire per card and the answer will not change.
     let micUnavailable = false;
+    // Whether openMic() has handed over a stream that closeMic() has not yet
+    // been asked to stop. Owned here rather than inferred from the phase: a run
+    // cancelled mid-turn wakes up stale and returns, so the run that replaces
+    // it is the one that has to close the microphone it left open.
+    let micOpen = false;
 
     const stale = (id) => id !== runId;
 
@@ -192,6 +197,13 @@ export function createReviewLoop(host = {}) {
 
     const waitForLearner = (id) => awaitTurn(id, () => setPhase(PHASE.WAITING, { reason: 'no-mic' }));
 
+    /** Stops a microphone left open, once, whichever run gets there first. */
+    async function closeOpenMic() {
+        if (!micOpen) return null;
+        micOpen = false;
+        return (await safeAsync(() => closeMic())) || null;
+    }
+
     async function answerBeat(id, result) {
         setPhase(PHASE.ANSWER, result);
         await safeAsync(() => reveal(result));
@@ -201,9 +213,19 @@ export function createReviewLoop(host = {}) {
         await safeAsync(() => onAnswerReady(result));
     }
 
-    /** Runs one card from the top. Cancels any card already in flight. */
+    /**
+     * Runs one card from the top. Cancels any card already in flight, and
+     * throws away whatever its open microphone had recorded: a turn started
+     * over is a new answer, and the prompt must not play into a live mic.
+     */
     async function start() {
         const id = cancel();
+        // Only awaited when there is something to close, so a fresh card still
+        // announces PHASE.PROMPT synchronously, as it always has.
+        if (micOpen) {
+            await closeOpenMic();
+            if (stale(id)) return;
+        }
         setPhase(PHASE.PROMPT);
         await safeAsync(() => playPrompt());
         if (stale(id)) return;
@@ -217,7 +239,9 @@ export function createReviewLoop(host = {}) {
                 micUnavailable = true;
                 safe(() => onMicUnavailable(error));
             }
+            if (mic) micOpen = true;
             if (stale(id)) {
+                micOpen = false;
                 await safeAsync(() => closeMic());
                 return;
             }
@@ -226,8 +250,7 @@ export function createReviewLoop(host = {}) {
         const reason = mic ? await listen(id, mic) : await waitForLearner(id);
         if (stale(id)) return;
 
-        let recording = null;
-        if (mic) recording = (await safeAsync(() => closeMic())) || null;
+        const recording = await closeOpenMic();
         if (stale(id)) return;
 
         // A turn that ended because nobody spoke has nothing worth replaying.
