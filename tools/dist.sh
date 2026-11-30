@@ -5,6 +5,11 @@
 #                                      the icons, the Anki add-ons and card files, the starter deck, the notices
 #   build/dist/amgi-macos-arm64.zip    that folder, as people download it
 #
+# Signing and notarizing, so a download runs with no xattr step: set DIST_SIGN to a "Developer ID Application" identity
+# (security find-identity -v -p codesigning), and ASC_KEY_ID and ASC_ISSUER_ID (the App Store Connect API key, its .p8
+# at ASC_KEY_PATH or ~/.appstoreconnect/private_keys/AuthKey_<id>.p8) to have Apple notarize the signed binary.
+# The values come from the environment only, never from this script or the repository.
+#
 # The binary finds the page beside itself (server/cli/amgi.c, find_self), so the folder runs from anywhere,
 # and keeps its pid file, its log and an optional .env.local there too.
 # It refuses a binary that loads anything but macOS's own libSystem and libc++: that is the whole point.
@@ -53,6 +58,22 @@ To make your own cards, put GEMINI_API_KEY=your-key in a file named .env.local i
 Get a key at aistudio.google.com/apikey.
 ./amgi down stops it; ./amgi help lists everything else.
 EOF
+
+if [ -n "${DIST_SIGN:-}" ]; then
+    # The hardened runtime and a secure timestamp are what notarization asks of a Developer ID binary.
+    codesign --force --options runtime --timestamp --sign "$DIST_SIGN" "$stage/amgi"
+    codesign --verify --strict "$stage/amgi"
+    if [ -n "${ASC_KEY_ID:-}" ] && [ -n "${ASC_ISSUER_ID:-}" ]; then
+        key=${ASC_KEY_PATH:-$HOME/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8}
+        ditto -c -k "$stage/amgi" "$out/notarize.zip"
+        # A bare binary cannot carry a stapled ticket; Gatekeeper looks the notarization up online on first run.
+        xcrun notarytool submit "$out/notarize.zip" --key "$key" --key-id "$ASC_KEY_ID" --issuer "$ASC_ISSUER_ID" --wait \
+            | tee "$out/notarize.log"
+        rm -f "$out/notarize.zip"
+        grep -q 'status: Accepted' "$out/notarize.log" || { echo "dist: notarization was not accepted ($out/notarize.log)" >&2; exit 1; }
+    fi
+    sed -i '' '/xattr -dr com.apple.quarantine/d; s/^3\. /2. /; s/^4\. /3. /' "$stage/README.txt"
+fi
 
 (cd "$out" && ditto -c -k --keepParent "$name" "$name.zip")
 echo "dist: $out/$name.zip ($(du -h "$out/$name.zip" | cut -f1), macOS $macos or later)"
