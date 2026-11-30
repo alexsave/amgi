@@ -1094,6 +1094,7 @@ function bootFront(root) {
 
     var cueAudio = resolveAudio(attr(root, 'data-amgi-cue-audio'));
     var hasCueAudio = !!cueAudio;
+    var replayButton = action(root, 'replay-cue');
     if (!hasCueAudio) {
         // Opening the microphone to answer a card with nothing to answer is
         // worse than not opening it: skip straight to the same "press space"
@@ -1155,10 +1156,23 @@ function bootFront(root) {
         },
         onPhase: function (phase) {
             ui.phase(phase);
+            show(replayButton, hasCueAudio && (phase === PHASE.LISTENING || phase === PHASE.WAITING));
         },
     });
 
     store.loop = loop;
+    // Missed the cue? This starts the turn over rather than playing the clip
+    // on top of it: playing it into an open microphone would record the card's
+    // own voice as the answer and could end the turn on it. loop.start() closes
+    // the microphone (whatever it had caught is thrown away), plays the cue
+    // from the beginning, and opens a fresh turn. Hidden while the cue plays
+    // and while the microphone is being asked for, where it would only restart
+    // what is already happening.
+    if (replayButton) {
+        replayButton.addEventListener('click', function () {
+            if (loop.phase === PHASE.LISTENING || loop.phase === PHASE.WAITING) loop.start();
+        });
+    }
     // A refusal from an earlier card this session: skip the request outright
     // rather than racing micTimeoutMs again for no reason (see onMicUnavailable
     // above).

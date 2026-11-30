@@ -36,6 +36,12 @@
         <button type="button" class="amgi-btn tappable" data-amgi-action="play" hidden>
             Tap to play
         </button>
+        <!-- Shown while the microphone is open or the card waits for you
+             (see anki-loop.js's bootFront): it closes the microphone, plays
+             the cue again from the start, and opens a fresh turn. -->
+        <button type="button" class="amgi-btn amgi-btn-quiet tappable" data-amgi-action="replay-cue" hidden>
+            Hear it again
+        </button>
         <button type="button" class="amgi-btn tappable" data-amgi-action="reveal" aria-keyshortcuts="Space Enter">
             <span data-amgi-reveal-label>Skip</span> <kbd aria-hidden="true">space</kbd>
         </button>

@@ -119,6 +119,8 @@ And nothing in the loop ever blocks: every clip has a timeout, every microphone 
 - The loop plays its audio itself, so the deck option "Don't play audio automatically" does not apply to it, and Anki's Replay Audio (`R`) has nothing to replay.
 - The card has no `[sound:]` tags, so Anki's own replay buttons do not appear.
   The answer side offers "Hear it again", "Hear the answer" and "Hear yourself" instead.
+- While the microphone is open, or the card is waiting for you to answer, the question side offers "Hear it again" too.
+  It closes the microphone and throws away what it caught, plays the cue from the start, and opens a fresh turn, so the cue never plays into a live microphone.
 - "Hear yourself" only appears on clients that keep one page across the reveal, which is the desktop client.
   Elsewhere the recording is gone by the time the answer renders, and the button is hidden rather than dead.
 - The card draws no grading buttons of its own.
