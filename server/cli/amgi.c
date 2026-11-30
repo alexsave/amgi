@@ -52,8 +52,9 @@
  * `up` writes server/build/amgi.pid beside this binary (tab-separated lines: pid, port, profile,
  * collection), and the server's log to server/build/amgi.log; AMGI_STATE_DIR, when set, names another
  * (existing) directory for both, so a second amgi, a test's, never sees this checkout's server. The Gemini key is only ever a path:
- * --key-file, or CBASE_ENV_FILE already in the environment, handed to the server as CBASE_ENV_FILE.
- * This program never opens that file. */
+ * --key-file, or CBASE_ENV_FILE already in the environment, handed to the server as CBASE_ENV_FILE; in a release folder
+ * (make dist: the page beside this binary, which is then the root, the pid file and the log's place too) with neither, the
+ * folder's own .env.local when it is there. This program never opens that file. */
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
@@ -139,10 +140,17 @@ static int find_self(void) {
     char *slash = strrchr(g_build, '/');
     if (!slash) return -1;
     *slash = 0;
-    /* server/build -> the repository root, where the server reads the page and the add-ons */
-    char up[PATH_MAX];
-    snprintf(up, sizeof up, "%s/../..", g_build);
-    if (!realpath(up, g_root)) return -1;
+    /* The root, where the server reads the page and the add-ons: this binary's own folder in a
+     * release (make dist: the page beside the binary), else the repository two up from server/build. */
+    char page[PATH_MAX];
+    snprintf(page, sizeof page, "%s/ui/out/index.html", g_build);
+    if (access(page, R_OK) == 0) {
+        snprintf(g_root, sizeof g_root, "%s", g_build);
+    } else {
+        char up[PATH_MAX];
+        snprintf(up, sizeof up, "%s/../..", g_build);
+        if (!realpath(up, g_root)) return -1;
+    }
     /* the pid file and the log live in AMGI_STATE_DIR when it is set (a test's own, so it never meets a
      * server that is up from this checkout), and beside this binary otherwise */
     const char *state = getenv("AMGI_STATE_DIR");
@@ -420,6 +428,16 @@ static int cmd_up(int argc, char **argv) {
         port = (int)v;
     }
     char key[PATH_MAX] = "";
+    char dot_env[PATH_MAX];
+    snprintf(dot_env, sizeof dot_env, "%s/.env.local", g_root);
+    struct stat dot_sb;
+    /* A release folder (the page beside this binary) with no --key-file and no CBASE_ENV_FILE: its
+     * .env.local, where the page tells people to put their key. Only there: in a checkout the
+     * repository's .env.local is a developer's real key, and a test's `up` must never reach it. */
+    const char *env_file = getenv("CBASE_ENV_FILE");
+    if (!key_file && !(env_file && env_file[0]) && !strcmp(g_root, g_build) && stat(dot_env, &dot_sb) == 0 &&
+        S_ISREG(dot_sb.st_mode))
+        key_file = dot_env;
     if (key_file) {
         struct stat sb;
         /* stat only: the file is the server's to read, never this program's */

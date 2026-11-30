@@ -31,3 +31,4 @@ npm-debug.log*
 # with (see server/amgi/starter.c). Rebuilt by
 # `amgi starter-audio`.
 !anki/starter/media/*.mp3
+/build/
