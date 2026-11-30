@@ -144,3 +144,26 @@ check-app: build/asan/app_unit
 print-ldlibs:
 	@echo $(LDLIBS)
 .PHONY: print-ldlibs
+
+# The release binary (make dist, tools/dist.sh): build/dist/amgi, the same objects' sources built again for macOS
+# DIST_MACOS and later, with sqlite, OpenSSL and ICU linked in from their static archives, so it runs on a Mac with
+# only macOS on it (tools/dist.sh refuses a binary that loads anything but libSystem and libc++). Darwin only.
+# DIST_MACOS is the newest macOS any of those archives was built for (read from their objects): a bottle is built for
+# the macOS of the machine that built it, and a library brew compiled here for this Mac's. An older target would link
+# with a warning per object and promise a macOS the archives were never built for. So the release is built on the
+# oldest macOS it should run on (.github/workflows/release.yml), where the bottles are that macOS's.
+ifeq ($(shell uname -s),Darwin)
+DIST_ARCHIVES = $(SQLITE_PREFIX)/lib/libsqlite3.a $(OPENSSL_PREFIX)/lib/libssl.a $(OPENSSL_PREFIX)/lib/libcrypto.a \
+  $(ICU_PREFIX)/lib/libicui18n.a $(ICU_PREFIX)/lib/libicuuc.a $(ICU_PREFIX)/lib/libicudata.a
+# Read once, on first use (a plain = would run otool for every object it compiles; := for every make).
+DIST_MACOS ?= $(eval DIST_MACOS := $(DIST_MACOS_READ))$(DIST_MACOS)
+DIST_MACOS_READ = $(shell otool -l $(DIST_ARCHIVES) | awk '$$1 == "minos" { split($$2, v, "."); n = v[1] * 100 + v[2]; if (n > m) { m = n; s = $$2 } } END { print s }')
+DIST_FLAGS = -mmacosx-version-min=$(DIST_MACOS)
+DIST_CB_CFLAGS = $(CB_CFLAGS) $(DIST_FLAGS)
+DIST_EXTRA_CFLAGS = $(APP_EXTRA_CFLAGS) $(DIST_FLAGS)
+$(eval $(call C_VARIANT,build/obj/dist-extra,CC,DIST_EXTRA_CFLAGS))
+$(eval $(call C_VARIANT,build/obj/dist,CC,DIST_CB_CFLAGS,,$(SIDE_STAMP)))
+$(call prog,build/dist,build/obj/dist,build/obj/dist-extra,amgi,cli/amgi.c,DIST_CB_CFLAGS)
+DIST_LDLIBS = $(DIST_ARCHIVES) -lc++ -lpthread -lm
+build/dist/amgi build/dist/.link/amgi: LDLIBS = $(DIST_LDLIBS)
+endif

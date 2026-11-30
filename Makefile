@@ -8,11 +8,12 @@
 #   make build    the page, the Anki card script (anki/Makefile) and the server (server/build/amgi), not started
 #   amgi up       server/build/amgi up: the server in the background, for the command line
 #                 (skills/amgi/SKILL.md); amgi down stops it
+#   make dist     build/dist/amgi-macos-arm64.zip: the ready-to-run folder for an Apple Silicon Mac (tools/dist.sh)
 #   make test     the C checks, then the JavaScript and Python suites (npm test: tests need node)
 #   make lint     eslint (needs npm install)
 #
 # Node runs the tests and the linter; building and starting amgi is make and C.
-.PHONY: start dev build submodules ui server anki test lint
+.PHONY: start dev build submodules ui server anki dist test lint
 
 start dev: build
 	$(MAKE) -s -C server serve
@@ -30,6 +31,9 @@ anki:
 
 server: submodules anki
 	$(MAKE) -s -j2 -C server build/amgi build/amgi-serve
+
+dist:
+	tools/dist.sh
 
 test:
 	npm test
