@@ -59,6 +59,7 @@ const base = path.join(home, 'Anki2');
 const profile = path.join(base, 'User 1');
 const col = path.join(profile, 'collection.anki2');
 fs.mkdirSync(profile, { recursive: true });
+fs.writeFileSync(path.join(base, 'prefs21.db'), ''); // as Anki's first open leaves it: install acts only on such a folder
 fs.copyFileSync(path.join(root, 'tests', 'server', 'parity', 'fixtures', 'schema18', 'collection.anki2'), col);
 execFileSync(process.execPath, [path.join(here, 'fixture-install.mjs'), base, '--addons-only'], { stdio: 'ignore', env: sandboxEnv() });
 // One add-on file from an older amgi, so the page's template check finds the files behind and,

@@ -25,6 +25,7 @@ unset CBASE_ENV_FILE GEMINI_API_KEY GEMINI_API_BASE
 
 profile="$home/Library/Application Support/Anki2/User 1"
 mkdir -p "$profile"
+: > "$profile/../prefs21.db" # as Anki's first open leaves it: install acts only on such a folder
 cp -R "$root/tests/server/parity/fixtures/schema18/." "$profile/"
 collection="$profile/collection.anki2"
 

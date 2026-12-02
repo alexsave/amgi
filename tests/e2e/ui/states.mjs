@@ -46,6 +46,7 @@ function bareFolder(dirName) {
     const dir = path.join(work, dirName);
     fs.rmSync(dir, { recursive: true, force: true });
     fs.mkdirSync(path.join(dir, 'User 1'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'prefs21.db'), ''); // as Anki's first open leaves it: install acts only on such a folder
     sh(process.execPath, ['.claude/skills/e2e-ui/scripts/fixture.js', path.join(dir, 'User 1')]);
     return dir;
 }

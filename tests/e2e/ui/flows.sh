@@ -7,6 +7,7 @@ from="$(cd "$1" && pwd)"
 to="$2"
 rm -rf "$to"
 mkdir -p "$to/User 1"
+: > "$to/prefs21.db" # as Anki's first open leaves it: install acts only on such a folder
 cp "$from/collection.anki2" "$to/User 1/collection.anki2"
 cp -R "$from/collection.media" "$to/User 1/collection.media"
 [ -f "$from/collection.media.db2" ] && cp "$from/collection.media.db2" "$to/User 1/"

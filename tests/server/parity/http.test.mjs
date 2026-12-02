@@ -216,6 +216,7 @@ function profile(schema = '18', folderName = 'Anki2') {
     const base = path.join(top, folderName);
     fs.cpSync(path.join(FIXTURES, `schema${schema}`), path.join(base, 'User 1'), { recursive: true });
     fs.mkdirSync(path.join(base, 'addons21'), { recursive: true });
+    fs.writeFileSync(path.join(base, 'prefs21.db'), ''); // as Anki's first open leaves it: install acts only on such a folder
     const collection = path.join(base, 'User 1', 'collection.anki2');
     return {
         top, base, collection,
@@ -568,7 +569,6 @@ describe('the HTTP contract', { concurrency: false }, () => {
         fs.mkdirSync(path.join(p.base, '사용자 2'));
         fs.copyFileSync(p.collection, path.join(p.base, '사용자 2', 'collection.anki2'));
         fs.mkdirSync(path.join(p.base, 'Empty profile'));
-        fs.writeFileSync(path.join(p.base, 'prefs21.db'), '');
         const bases = [p.base];
         await call(ctx, 'profiles', 'GET', '/api/anki/profiles', { headers: p.headers, bases });
         await call(ctx, 'profiles, folder not there', 'GET', '/api/anki/profiles', {
