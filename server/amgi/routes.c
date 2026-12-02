@@ -57,12 +57,12 @@ typedef struct {
 } rq;
 
 /* resolveTransport, then notReadyResponse when there are no ops: 1 to go on. A status that threw
- * is the request's failure (serve.mjs's 500). */
+ * is the request's failure (serve.mjs's 500), a bridge address off this computer the 400 it carries. */
 static int resolve(rq *q) {
     col_settings cs = amgi_col_settings(&q->s);
     col_err e = {0};
     if (col_resolve_transport(q->a, &cs, &q->t, &e) < 0) {
-        amgi_send_text(q->res, 500, e.message);
+        amgi_send_text(q->res, e.status ? e.status : 500, e.message);
         return 0;
     }
     q->o.t = &q->t;

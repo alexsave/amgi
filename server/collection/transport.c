@@ -10,6 +10,9 @@
 int col_resolve_transport(arena *a, const col_settings *s, col_transport *out, col_err *err) {
     memset(out, 0, sizeof *out);
     if (s->bridge_url.n && s->bridge_token.n) {
+        /* An address off this computer is the setting's mistake, said as such, not a bridge that
+         * did not answer (which would quietly fall back to the file). */
+        if (col_bridge_url_check(a, s->bridge_url, err) < 0) return -1;
         col_bridge b = {s->bridge_url, s->bridge_token};
         col_bridge_status st;
         col_err outdated;

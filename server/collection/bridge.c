@@ -56,8 +56,16 @@ static str uri_component(cx *c, str s) {
     return out;
 }
 
+/* The bridge is the amgi add-on in Anki on this computer, which listens on 127.0.0.1 alone
+ * (bridge_server.py's BIND_HOST): a bridge address names 127.0.0.1 or localhost, and no other
+ * host is ever sent a request, so a header cannot point the server at another machine. */
+static int local_host(str h) {
+    return str_eq_c(h, "127.0.0.1") || (h.n == 9 && !strncasecmp(h.p, "localhost", 9));
+}
+
 /* `${baseUrl.replace(/\/$/, '')}${path}` as fetch reads it: http or https, a host, a port (80 and
- * 443 by default), and a path prefix. 0, or -1 when it is not a URL fetch would take. */
+ * 443 by default), and a path prefix. 0; -1 when it is not a URL fetch would take; -2 when its host
+ * is not this computer's (local_host). */
 static int split_url(cx *c, str url, str path, int *tls, const char **host, int *port, const char **full_path) {
     /* The URL parser removes every tab, LF and CR first (WHATWG URL), and refuses a host or path that
      * would still hold a control character or a space; nothing of the URL reaches the request line raw. */
@@ -87,9 +95,28 @@ static int split_url(cx *c, str url, str path, int *tls, const char **host, int 
         *port = (int)p;
         h = str_sub(hostport, 0, colon - 1);
     }
+    if (!local_host(h)) return -2;
     *host = str_z(c->a, h);
     *full_path = str_z(c->a, str_cat(c->a, prefix, path));
     return 0;
+}
+
+static _Noreturn void not_local(cx *c) {
+    cx_throw(c, NULL, 400, "the bridge address must be on this computer (http://127.0.0.1 or http://localhost), "
+                           "where the amgi add-on in Anki listens");
+}
+
+static void not_local_body(cx *c, void *arg) {
+    (void)arg;
+    not_local(c);
+}
+int col_bridge_url_check(arena *a, str url, col_err *err) {
+    cx c = {a, NULL, {0}};
+    int tls, port;
+    const char *host, *path;
+    if (split_url(&c, url, S(""), &tls, &host, &port, &path) != -2) return 0;
+    if (cx_try(&c, not_local_body, NULL) < 0 && err) *err = c.err;
+    return -1;
 }
 
 /* A response header's value, as Headers.get answers it (the first, trimmed), or "". */
@@ -163,7 +190,9 @@ static str header_bytes(cx *c, str value) {
 static void fetch(cx *c, call *k) {
     int tls, port;
     const char *host, *path;
-    if (split_url(c, k->b->url, k->path, &tls, &host, &port, &path) < 0) cx_throw(c, NULL, 0, "fetch failed");
+    int split = split_url(c, k->b->url, k->path, &tls, &host, &port, &path);
+    if (split == -2) not_local(c);
+    if (split < 0) cx_throw(c, NULL, 0, "fetch failed");
     str token = header_bytes(c, k->b->token);
     buf headers = {0};
     buf_c(&headers, "X-Amgi-Bridge-Token: ");
