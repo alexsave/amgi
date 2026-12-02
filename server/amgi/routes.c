@@ -6,10 +6,9 @@
  * route's body through the same steps serve.mjs did: the content type (415), the wire decode (400),
  * then the handler. Two catch-alls stand behind them for what cbase's router alone would answer
  * differently from Node:
- *   - "* /api/anki/...": serve.mjs matched the path's segments after dropping empty ones, so
- *     "/api/anki/decks/" was the decks route; a path no route has is 404 "no such route", and a
- *     route without that method 501 "no wire layout for ...". The fallback matches exactly as
- *     serve.mjs did and runs the same handler.
+ *   - "* /api/anki/...": a path no route has is 404 "no such route", and a route's path with a method
+ *     it does not have 501 "no wire layout for ...". It never runs a route: "/api/anki/decks/" is not
+ *     the decks route (serve.mjs dropped empty segments; that ran a Gemini route on the request pool).
  *   - "* /...": the page's files and the 404 "not found" of everything else.
  * cbase answers OPTIONS itself (a preflight): from any origin it is 403 with no Access-Control-*
  * header, where Node answered 501. That is the one difference, and the parity suite names it.
@@ -540,27 +539,31 @@ static void run(cb_ctx *ctx, const amgi_route *r, const str *params, const cb_ht
     ar_free(&a);
 }
 
-/* The parameters of `shape` in `path` (after /api/anki/), raw, or 0 when it does not fit. */
-static int shape_params(const char *shape, str *segs, size_t nsegs, str *params, int *fixed) {
-    size_t i = 0, np = 0;
-    *fixed = 0;
-    const char *s = shape;
-    while (*s) {
+/* Whether `shape` fits the path's segments (after /api/anki/): its fixed segments spelled the same, a
+ * parameter any segment that is not empty. */
+static int shape_fits(const char *shape, const str *segs, size_t nsegs) {
+    size_t i = 0;
+    for (const char *s = shape; *s; i++) {
         const char *e = strchr(s, '/');
         size_t n = e ? (size_t)(e - s) : strlen(s);
         if (i >= nsegs) return 0;
-        if (s[0] == ':') params[np++] = segs[i];
-        else if (segs[i].n != n || memcmp(segs[i].p, s, n)) return 0;
-        else ++*fixed;
-        i++;
+        if (s[0] == ':' ? segs[i].n == 0 : segs[i].n != n || memcmp(segs[i].p, s, n)) return 0;
         s += n + (e ? 1 : 0);
-        if (!e) break;
+        if (!e) {
+            i++;
+            break;
+        }
     }
     return i == nsegs;
 }
 
-/* "* /api/anki/...": serve.mjs's own matching, for every path cbase's patterns did not take. */
+/* "* /api/anki/...": every path cbase's patterns did not take, answered and never run. A path no route
+ * has, including a route's path spelled another way (a trailing slash, an empty segment), is 404 "no such
+ * route"; a route's path with a method it does not have is 501 "no wire layout for ...". This handler is
+ * on the request pool, so running a route from here would put a Gemini route's minutes on it: each route
+ * runs only from its own cbase route, on the pool AMGI_ROUTES gives it. */
 static void h_api_fallback(cb_ctx *ctx, const cb_http_req *req, cb_http_res *res) {
+    (void)ctx;
     arena a = {0};
     str path = str_c(req->path);
     str rest = str_sub(path, strlen("/api/anki/"), path.n);
@@ -569,33 +572,14 @@ static void h_api_fallback(cb_ctx *ctx, const cb_http_req *req, cb_http_res *res
     for (size_t at = 0; at <= rest.n && nsegs < 64;) {
         size_t e = at;
         while (e < rest.n && rest.p[e] != '/') e++;
-        if (e > at) segs[nsegs++] = str_sub(rest, at, e);
+        segs[nsegs++] = str_sub(rest, at, e);
         at = e + 1;
     }
-    /* Fixed segments before parameters, so notes/bulk wins over notes/[id]. */
-    const char *best = NULL;
-    int best_fixed = -1;
-    str params[8], best_params[8];
-    for (size_t i = 0; i < NROUTES; i++) {
-        int fixed;
-        if (shape_params(ROUTES[i].shape, segs, nsegs, params, &fixed) && fixed > best_fixed) {
-            best = ROUTES[i].shape;
-            best_fixed = fixed;
-            memcpy(best_params, params, sizeof params);
-        }
-    }
-    if (!best) {
-        amgi_send_text(res, 404, S("no such route"));
-        ar_free(&a);
-        return;
-    }
+    int shape = 0, method = 0;
     for (size_t i = 0; i < NROUTES; i++)
-        if (!strcmp(ROUTES[i].shape, best) && !strcmp(ROUTES[i].method, req->method)) {
-            ar_free(&a);
-            run(ctx, &ROUTES[i], best_params, req, res);
-            return;
-        }
-    amgi_send_text(res, 501, str_c(ar_fmt(&a, "no wire layout for %s %s", req->method, req->path)));
+        if (shape_fits(ROUTES[i].shape, segs, nsegs)) shape = 1, method |= !strcmp(ROUTES[i].method, req->method);
+    if (shape && !method) amgi_send_text(res, 501, str_c(ar_fmt(&a, "no wire layout for %s %s", req->method, req->path)));
+    else amgi_send_text(res, 404, S("no such route"));
     ar_free(&a);
 }
 

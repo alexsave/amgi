@@ -69,3 +69,22 @@ test('twelve Gemini requests in flight, and /status and a clip still answer at o
     assert.equal(extra.retryAfter, '2');
     void held;
 });
+
+// A Gemini route asked for by another spelling of its path (a trailing slash, an empty segment) is
+// not that route: the request pool's catch-all answers 404 at once and never runs Gemini work there,
+// where eight held requests would take every request worker and /status would wait behind them.
+test('a Gemini route spelled with a trailing slash or an empty segment is 404 at once, and never holds the request pool', async () => {
+    const spellings = ['/api/anki/audio/', '/api/anki//audio', '/api/anki/card-text/', '/api/anki/notes/1/audio-fill/'];
+    const tries = Array.from({ length: 8 }, (_, i) => timed(new URL(spellings[i % spellings.length], app.url), {
+        method: 'POST', headers: { ...headers, 'content-type': WIRE_MIME }, body: encode('q_audio', { text: `spelled ${i}`, language: 'ko' }),
+        signal: AbortSignal.timeout(5000),
+    }).catch((e) => ({ status: 0, ms: 5000, error: e })));
+    const answers = await Promise.all(tries);
+    for (const a of answers) {
+        assert.equal(a.status, 404, 'another spelling is no route');
+        assert.ok(a.ms < 1000, `answered at once, in ${a.ms} ms`);
+    }
+    const status = await timed(new URL('/api/anki/status', app.url), { headers, signal: AbortSignal.timeout(5000) });
+    assert.equal(status.status, 200);
+    assert.ok(status.ms < 1000, `/status in ${status.ms} ms`);
+});
