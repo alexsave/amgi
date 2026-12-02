@@ -1016,7 +1016,17 @@ static void remove_decks_18(cx *c, conn *k, void *arg) {
     q_done(count);
     for (size_t i = 0; i < r->nindex; i++) {
         str nm = r->index[i];
-        sqlite3_stmt *ix = q_prep(c, k, ar_fmt(c->a, "SELECT count(*) AS n FROM decks INDEXED BY \"%.*s\" WHERE name >= ''", (int)nm.n, nm.p));
+        /* The name as an SQL identifier: in double quotes, each double quote in it doubled. */
+        buf q = {0};
+        buf_c(&q, "SELECT count(*) AS n FROM decks INDEXED BY \"");
+        for (size_t j = 0; j < nm.n; j++) {
+            if (nm.p[j] == '"') buf_ch(&q, '"');
+            buf_ch(&q, nm.p[j]);
+        }
+        buf_c(&q, "\" WHERE name >= ''");
+        const char *sql = str_z(c->a, buf_str(c->a, &q));
+        buf_free(&q);
+        sqlite3_stmt *ix = q_prep(c, k, sql);
         q_step(c, k, ix);
         int64_t entries = sqlite3_column_int64(ix, 0);
         q_done(ix);
