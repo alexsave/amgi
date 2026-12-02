@@ -353,7 +353,7 @@ void amgi_install_get(arena *a, const amgi_settings *s, cb_http_res *res) {
     col_settings cs = amgi_col_settings(s);
     col_transport t;
     col_err e = {0};
-    if (col_resolve_transport(a, &cs, &t, &e) < 0) return amgi_send_text(res, 500, e.message);
+    if (col_resolve_transport(a, &cs, &t, &e) < 0) return amgi_send_text(res, e.status ? e.status : 500, e.message);
     amgi_ops o = {&t, s->collection_path};
     strlist stale = {0};
     int checked = collection_drift(a, t.ops ? &o : NULL, root, &stale);
@@ -449,7 +449,7 @@ void amgi_install_post(arena *a, const amgi_settings *s, str body_override, cb_h
     col_settings cs = amgi_col_settings(s);
     col_transport t;
     col_err e = {0};
-    if (col_resolve_transport(a, &cs, &t, &e) < 0) return amgi_send_text(res, 500, e.message);
+    if (col_resolve_transport(a, &cs, &t, &e) < 0) return amgi_send_text(res, e.status ? e.status : 500, e.message);
     amgi_ops o = {&t, s->collection_path};
     int ready = install_notetype(a, t.ops ? &o : NULL, root);
     wire_installed w = {1, (uint8_t)!ready, amgi_ws(ready ? S(INSTALLED_MESSAGE) : S(RESTART_MESSAGE)), amgi_ws(addons)};

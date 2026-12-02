@@ -28,6 +28,11 @@ typedef struct {
 
 typedef struct { str url, token; } col_bridge;
 
+/* 0 when url is a bridge address amgi will send to (or one fetch would not take at all, which
+ * is "fetch failed" when it is tried); -1, with the 400 that says so in *err, when its host is not
+ * this computer's: the add-on listens on 127.0.0.1, so only 127.0.0.1 and localhost are. */
+int col_bridge_url_check(arena *a, str url, col_err *err);
+
 enum { BRIDGE_NONE, BRIDGE_ANSWERED, BRIDGE_OUTDATED };
 /* probeBridge: BRIDGE_ANSWERED with *status, BRIDGE_OUTDATED with *outdated (its message), or
  * BRIDGE_NONE when it did not answer (the caller falls back to the file). */
@@ -76,6 +81,7 @@ typedef struct {
     col_bridge bridge;       /* mode bridge: where */
 } col_transport;
 /* resolveTransport: 0 with *out, or -1 when the collection's own status threw (a file that is not
- * a database, say), which the route answers as a failure of the request. */
+ * a database, say), or the bridge address is not this computer's (col_bridge_url_check, status
+ * 400), which the route answers as a failure of the request, with the error's status when it has one. */
 int col_resolve_transport(arena *a, const col_settings *s, col_transport *out, col_err *err);
 #endif
