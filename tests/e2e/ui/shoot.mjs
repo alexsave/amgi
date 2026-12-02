@@ -95,6 +95,11 @@ b.onEvent = (d) => {
 try {
     await b.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 2, mobile: false });
     await b.send('Network.enable');
+    // Every clip the page decodes, counted: the chips' cache is read through it below.
+    await b.send('Page.addScriptToEvaluateOnNewDocument', { source: `
+      window.__decodes = 0;
+      const decode = AudioContext.prototype.decodeAudioData;
+      AudioContext.prototype.decodeAudioData = function (...args) { window.__decodes++; return decode.apply(this, args); };` });
     await seed(b, base, { baseDir: fixtureDir, collection: path.resolve(collection) });
 
     await goto(b, `${base}/decks`);
@@ -132,6 +137,22 @@ try {
     const one = await until(b, `document.querySelector('.note-rows > li:nth-child(4) .audio-chip-cue.is-playing') && !document.querySelector('.note-rows > li:nth-child(3) .audio-chip-target.is-playing')`, 50);
     check(one, 'pressing another chip stops the first: one voice at a time');
     check(await until(b, `!document.querySelector('.audio-chip.is-playing')`, 50), 'the chips go idle when their clips end');
+    // A chip on the page replays its clip as decoded the first time; the page's clips go with it, so a
+    // visit through any number of decks holds only the clips of the chips it shows.
+    const decoded = await b.evaluate('window.__decodes');
+    check(decoded === 2, `two clips played, two decoded (${decoded})`);
+    await click(b, '.note-rows > li:nth-child(3) .audio-chip-target');
+    check(await until(b, `!!document.querySelector('.note-rows > li:nth-child(3) .audio-chip-target.is-playing')`, 50), 'a chip pressed again plays');
+    check(await b.evaluate('window.__decodes') === 2, `and plays the clip it decoded (${await b.evaluate('window.__decodes')} decoded)`);
+    await until(b, `!document.querySelector('.audio-chip.is-playing')`, 50);
+    await back(b);
+    await until(b, `location.pathname === '/decks' && (${settled}) === 8`);
+    await clickDeck(b, '한국어');
+    await until(b, `/^\\/deck\\/\\d+$/.test(location.pathname) && document.querySelectorAll('.note-rows > li').length === 4`);
+    await click(b, '.note-rows > li:nth-child(3) .audio-chip-target');
+    check(await until(b, `!!document.querySelector('.note-rows > li:nth-child(3) .audio-chip-target.is-playing')`, 50), 'the chip plays on a second visit');
+    check(await b.evaluate('window.__decodes') === 3, `its clip went with the first visit's page and is decoded again (${await b.evaluate('window.__decodes')} decoded)`);
+    await until(b, `!document.querySelector('.audio-chip.is-playing')`, 50);
 
     // The deck's languages: Change opens the two selects.
     await click(b, '.deck-langs button');
