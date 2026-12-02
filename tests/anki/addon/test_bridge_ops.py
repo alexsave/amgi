@@ -592,6 +592,31 @@ class AddMediaTests(BridgeOpsTestCase):
             self.assertEqual(fh.read(), b"SECOND")
 
 
+class ReadMediaTests(BridgeOpsTestCase):
+    def test_reads_a_clip_in_the_media_folder(self):
+        bridge_ops.add_media(self.col, "clip.mp3", b"FAKE-AUDIO-BYTES")
+        self.assertEqual(bridge_ops.read_media(self.col, "clip.mp3"), b"FAKE-AUDIO-BYTES")
+
+    def test_a_link_in_the_media_folder_to_a_file_outside_it_is_not_read(self):
+        # A media folder can hold anything a synced or shared deck put there, a link included; the
+        # name is a bare one, so only resolving the link shows where it points.
+        outside = os.path.join(self.tmpdir, "secret.txt")
+        with open(outside, "wb") as fh:
+            fh.write(b"outside the media folder")
+        os.symlink(outside, os.path.join(self.col.media.dir(), "link.mp3"))
+        self.assertIsNone(bridge_ops.read_media(self.col, "link.mp3"))
+
+    def test_a_media_folder_reached_through_a_link_still_reads(self):
+        # The folder itself may be a link (a profile moved to another disk): the rule is where the
+        # file resolves to against where the folder resolves to.
+        bridge_ops.add_media(self.col, "clip.mp3", b"FAKE-AUDIO-BYTES")
+        real = self.col.media.dir()
+        moved = os.path.join(self.tmpdir, "moved.media")
+        os.rename(real, moved)
+        os.symlink(moved, real)
+        self.assertEqual(bridge_ops.read_media(self.col, "clip.mp3"), b"FAKE-AUDIO-BYTES")
+
+
 SAMPLE_DECK = os.environ.get("AMGI_SAMPLE_APKG")
 
 
