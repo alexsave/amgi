@@ -621,8 +621,13 @@ static token *tokenize(cx *c, str t, size_t *n) {
     return out;
 }
 
-/* parse; -1 on a template that does not parse (the caller reads that as "renders nothing"). */
-static int parse_until(cx *c, const token *t, size_t n, size_t *cursor, int open, node **out, size_t *nout) {
+/* parse; -1 on a template that does not parse (the caller reads that as "renders nothing").
+ * Sections nest at most 256 deep, as anki_json.c's JSON does: the recursion here and in renders()
+ * (which follows the tree this builds) stays well inside a server thread's 512 KiB stack, which
+ * unit.c checks on a 256 KiB one. */
+static int parse_until(cx *c, const token *t, size_t n, size_t *cursor, int depth, node **out, size_t *nout) {
+    if (depth > 256) return -1;
+    int open = depth > 0;
     size_t cap = 8, k = 0;
     node *nodes = ar_alloc(c->a, cap * sizeof *nodes);
     while (*cursor < n) {
@@ -644,7 +649,7 @@ static int parse_until(cx *c, const token *t, size_t n, size_t *cursor, int open
         nd->type = tk->type;
         nd->key = tk->key;
         if (tk->type == T_OPEN || tk->type == T_OPEN_NEG)
-            if (parse_until(c, t, n, cursor, 1, &nd->children, &nd->nchildren) < 0) return -1;
+            if (parse_until(c, t, n, cursor, depth + 1, &nd->children, &nd->nchildren) < 0) return -1;
     }
     if (open) return -1;
     *out = nodes, *nout = k;

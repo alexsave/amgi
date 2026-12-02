@@ -21,6 +21,7 @@ int media_exists(cx *c, str dir, str name);
 int media_read(cx *c, str dir, str name, str *out);
 int wire_length_fits(size_t n);
 #define AJ_MAX_DEPTH_TESTED 256
+#define TEMPLATE_MAX_DEPTH_TESTED 256
 
 static int failures, checks;
 #define CHECK(cond, ...)                                         \
@@ -285,6 +286,44 @@ static void json_depth(void) {
     }
     pthread_attr_destroy(&attr);
     CHECK(wire_length_fits(0xffffffffu) && !wire_length_fits((size_t)0xffffffffu + 1), "a wire message's length must fit its u32");
+}
+
+/* ---- template nesting: a card template's {{#..}} sections, refused past the limit on a small stack ---- */
+typedef struct { int depth; size_t n; int64_t first; } tmpl_case;
+static void *ords_nested(void *arg) {
+    tmpl_case *k = arg;
+    arena a = {0};
+    buf b = {0};
+    for (int i = 0; i < k->depth; i++) buf_put(&b, "{{#Front}}", 10);
+    buf_put(&b, "{{Front}}", 9);
+    for (int i = 0; i < k->depth; i++) buf_put(&b, "{{/Front}}", 10);
+    str fields[] = {S("Front")};
+    col_template tm[] = {{0, S("Plain"), S("{{Back}}"), S("")}, {1, S("Nested"), (str){b.p, b.n}, S("")}};
+    col_notetype nt = {1, S("Nested"), 0, 0, fields, 1, tm, 2};
+    str values[] = {S("a word")};
+    cx c = {&a, NULL, {0}};
+    int64_t *ords;
+    k->n = ordinals_for_new_note(&c, &nt, values, 1, 0, &ords);
+    k->first = ords[0];
+    buf_free(&b);
+    ar_free(&a);
+    return NULL;
+}
+static void template_depth(void) {
+    /* The same 256 KiB stack json_depth parses on: half a server thread's. */
+    pthread_attr_t attr;
+    pthread_attr_init(&attr);
+    pthread_attr_setstacksize(&attr, 256 * 1024);
+    struct { int depth; int64_t want; } cases[] = {{TEMPLATE_MAX_DEPTH_TESTED, 1}, {TEMPLATE_MAX_DEPTH_TESTED + 1, 0}, {100000, 0}};
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+        tmpl_case k = {cases[i].depth, 0, -1};
+        pthread_t t;
+        pthread_create(&t, &attr, ords_nested, &k);
+        pthread_join(t, NULL);
+        CHECK(k.n == 1 && k.first == cases[i].want, "a template nested %d deep %s on a 256 KiB stack (card %lld)", cases[i].depth,
+              cases[i].want ? "renders" : "does not parse", (long long)k.first);
+    }
+    pthread_attr_destroy(&attr);
 }
 
 /* ---- the media folder: no symlink followed, nothing but a regular file read, hostile names refused ---- */
@@ -1065,6 +1104,7 @@ int main(int argc, char **argv) {
     audio_text_rules();
     core_state();
     json_depth();
+    template_depth();
     atomic_writes();
     media_files();
     collection_safety();
