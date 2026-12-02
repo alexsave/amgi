@@ -58,7 +58,15 @@ static _Noreturn void sql_throw(cx *c, conn *k) {
     cx_throw(c, strcasestr(msg, "database is locked") ? "locked" : NULL, 0, "%s", msg);
 }
 
+/* The connection's statement for sql: one already prepared and not stepping (q_done reset it) is handed out again, so a
+ * loop that runs one SQL text per note prepares it once, not once per note. A statement still stepping (a loop over its
+ * rows) is never handed out twice: the same SQL inside that loop gets one of its own. Each is finalized at conn_close. */
 sqlite3_stmt *q_prep(cx *c, conn *k, const char *sql) {
+    for (size_t i = 0; i < k->nstmts; i++)
+        if (!sqlite3_stmt_busy(k->stmts[i]) && !strcmp(sqlite3_sql(k->stmts[i]), sql)) {
+            sqlite3_clear_bindings(k->stmts[i]);
+            return k->stmts[i];
+        }
     sqlite3_stmt *st;
     if (sqlite3_prepare_v2(k->db, sql, -1, &st, NULL) != SQLITE_OK) sql_throw(c, k);
     if (k->nstmts == k->cap) {

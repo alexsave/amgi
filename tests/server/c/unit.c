@@ -867,6 +867,57 @@ static void deck_counts(void) {
     }
 }
 
+/* ---- prepared statements: one per SQL text a connection runs, not one per run ---- */
+typedef struct { str path; size_t after_loop; int nested_differs, nested_after_same; } stmt_probe;
+static void stmt_body(cx *c, void *arg) {
+    stmt_probe *p = arg;
+    conn k;
+    int schema;
+    if (conn_open(c, p->path, &k, &schema) != OPEN_OK) cx_throw(c, NULL, 0, "open");
+    size_t before = k.nstmts; /* the open's own */
+    for (int i = 0; i < 500; i++) {
+        sqlite3_stmt *st = q_prep(c, &k, "SELECT count(*) FROM notes");
+        q_step(c, &k, st);
+        q_done(st);
+    }
+    p->after_loop = k.nstmts - before;
+    /* A statement still stepping is not handed out again: the same SQL inside its loop gets a statement of its own. */
+    sqlite3_stmt *outer = q_prep(c, &k, "SELECT id FROM decks");
+    q_step(c, &k, outer);
+    sqlite3_stmt *inner = q_prep(c, &k, "SELECT id FROM decks");
+    p->nested_differs = inner != outer;
+    q_done(inner);
+    q_done(outer);
+    p->nested_after_same = q_prep(c, &k, "SELECT id FROM decks") == outer;
+    conn_close(&k);
+}
+static void statements(void) {
+    arena a = {0};
+    stmt_probe p = {fixture(&a, "18", "statements"), 0, 0, 0};
+    cx c = {&a, NULL, {0}};
+    CHECK(cx_try(&c, stmt_body, &p) == 0, "the probe runs");
+    CHECK(p.after_loop == 1, "one statement for a SQL text run 500 times (%zu)", p.after_loop);
+    CHECK(p.nested_differs, "a statement still stepping is not handed out twice");
+    CHECK(p.nested_after_same, "and once done it is the one handed out again");
+
+    /* A bulk add of 2000 notes keeps SQLite's memory to what a few notes take, not a statement set per note. */
+    str path = fixture(&a, "18", "bulk-statements");
+    int64_t basic = basic_id(&a, path);
+    enum { N = 2000 };
+    col_new_note *notes = ar_alloc(&a, N * sizeof *notes);
+    str fields[] = {S("bulk"), S("x")};
+    for (int i = 0; i < N; i++) notes[i] = (col_new_note){1, (double)basic, fields, 2, NULL, 0, 0, {0}, 0, 0, {0}};
+    col_added *out = ar_alloc(&a, N * sizeof *out);
+    col_err e = {0};
+    sqlite3_int64 cur, peak;
+    sqlite3_status64(SQLITE_STATUS_MEMORY_USED, &cur, &peak, 1);
+    int ok = col_add_notes(&a, path, notes, N, out, &e) == 0;
+    sqlite3_status64(SQLITE_STATUS_MEMORY_USED, &cur, &peak, 0);
+    CHECK(ok, "2000 notes in one bulk add");
+    CHECK(peak < 16 << 20, "SQLite's peak memory through it is under 16 MB (%lld bytes)", (long long)peak);
+    ar_free(&a);
+}
+
 static void deck_languages(void) {
     arena a = {0};
     col_err e;
@@ -1019,6 +1070,7 @@ int main(int argc, char **argv) {
     collection_safety();
     deck_languages();
     deck_counts();
+    statements();
     char cmd[4200];
     snprintf(cmd, sizeof cmd, "rm -rf '%s'", scratch);
     if (system(cmd) != 0) fprintf(stderr, "could not remove %s\n", scratch);
