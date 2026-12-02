@@ -284,13 +284,16 @@ int32_t wire_kind(const uint8_t *p, uint32_t len) {
 }
 
 /* ---- the app's reader: one walk that either counts the room its lists need (out 0) or fills ---- */
-#define ALIGN8(n) (((n) + 7u) & ~7u)
 typedef struct { uint8_t *mem; uint32_t used; } room;
 
 static void walk_read(wire_in *in, const wire_schema *s, uint8_t *out, room *r);
-static void *take(room *r, uint32_t n) {
+/* Room for n items of size bytes, or none and the bytes bad when the room would pass what a u32 holds
+ * (below WIRE_NONE, which says "not whole"): a count the bytes can hold can still ask for more. */
+static void *take(wire_in *in, room *r, uint32_t n, uint32_t size) {
+    uint64_t need = ((uint64_t)n * size + 7u) & ~(uint64_t)7u;
+    if (need >= (uint64_t)WIRE_NONE - r->used) return in->bad = 1, (void *)0;
     void *at = r->mem ? r->mem + r->used : 0;
-    r->used += ALIGN8(n);
+    r->used += (uint32_t)need;
     return at;
 }
 static void walk_field(wire_in *in, const wire_field *f, uint8_t *out, room *r) {
@@ -322,7 +325,7 @@ static void walk_field(wire_in *in, const wire_field *f, uint8_t *out, room *r) 
         /* A count past what the bytes hold costs nothing: the first read past the end sets bad and every
          * loop here stops on it, and room is only ever taken for a message wire_room found whole. */
         uint32_t n = wire_r_u32(in);
-        wire_str *v = take(r, n * (uint32_t)sizeof(wire_str));
+        wire_str *v = take(in, r, n, (uint32_t)sizeof(wire_str));
         for (uint32_t i = 0; i < n && !in->bad; i++) {
             wire_str s = wire_r_str(in);
             if (v) v[i] = s;
@@ -332,7 +335,7 @@ static void walk_field(wire_in *in, const wire_field *f, uint8_t *out, room *r) 
     }
     case WT_LIST: {
         uint32_t n = wire_r_u32(in);
-        uint8_t *items = take(r, n * f->sub->size);
+        uint8_t *items = take(in, r, n, f->sub->size);
         for (uint32_t i = 0; i < n && !in->bad; i++) walk_read(in, f->sub, items ? items + i * f->sub->size : 0, r);
         if (at) {
             *(void **)at = items;

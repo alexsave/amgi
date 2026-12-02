@@ -45,6 +45,22 @@ test('fill missing audio: the request (side and form by name, fields by index) a
     refusesCutShort(plan);
 });
 
+// A list's room is its count times the native size of an item, taken before the items are read. A
+// count whose room passes 2^32 must be refused, not wrapped: b_values with 2^28 empty strings is a
+// whole message of a GiB, and 2^28 wire_str structs (16 bytes each natively) are 2^32 bytes, which a
+// u32 holds as 0. Wrapped, the reader would write the GiB of structs into a room of nothing.
+test('a count whose room passes what a u32 holds is refused, not wrapped', () => {
+    const n = 2 ** 28;
+    const bytes = Buffer.alloc(9 + 4 * n); // every string empty: its length, 0
+    bytes.writeUInt32LE(0x32574d41, 0);
+    bytes.writeUInt8(KIND.b_values, 4);
+    bytes.writeUInt32LE(n, 5);
+    const r = spawnSync(dump, { env: sandboxEnv(), input: bytes, maxBuffer: 1 << 20 });
+    assert.equal(r.stdout.toString(), 'bad\n', `refused (exit ${r.status}, ${r.signal ?? ''} ${r.stderr.toString().split('\n').find((l) => /ERROR|SUMMARY/.test(l)) ?? ''})`);
+    const small = encode('b_values', { values: ['a', 'b'] });
+    assert.equal(read(small), 'kind=b_values\nvalues=[a|b]\nrewritten=same\n', 'a count that fits still reads');
+});
+
 test('bytes (the bridge\'s media): any octets, as the app reads them, and back the same', () => {
     const bytes = encode('b_media_data', { found: true, data: Buffer.from([0, 1, 255, 10, 0x22]) });
     assert.equal(read(bytes), 'kind=b_media_data\nfound=1\ndata=0x0001ff0a22\nrewritten=same\n');

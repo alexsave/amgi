@@ -63,8 +63,17 @@ static void print(const wire_schema *s, const uint8_t *in, const char *prefix) {
 }
 
 int main(void) {
-    static uint8_t buf[1 << 20];
-    uint32_t len = (uint32_t)fread(buf, 1, sizeof buf, stdin);
+    /* All of stdin, up to what a u32 length holds (wire.test.mjs sends a message of a GiB). */
+    size_t cap = 1 << 20, got = 0, n;
+    uint8_t *buf = malloc(cap);
+    while ((n = fread(buf + got, 1, cap - got, stdin)) > 0) {
+        got += n;
+        if (got == cap) {
+            if (cap > 0xffffffffu / 2) return 2;
+            buf = realloc(buf, cap *= 2);
+        }
+    }
+    uint32_t len = (uint32_t)got;
     int32_t kind = wire_kind(buf, len);
     const wire_schema *s = kind >= 0 ? wire_schema_of((uint32_t)kind) : 0;
     uint32_t room = s ? wire_room((uint32_t)kind, buf, len) : WIRE_NONE;
@@ -82,5 +91,6 @@ int main(void) {
     free(b.p);
     free(out);
     free(mem);
+    free(buf);
     return 0;
 }
