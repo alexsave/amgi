@@ -634,6 +634,24 @@ static void exec_sql(const char *path, const char *sql) {
     sqlite3_close(db);
 }
 
+/* ---- a deck removed from a collection whose decks table has an index of any name ---- */
+static void odd_index_name(void) {
+    arena a = {0};
+    col_err e;
+    str path = fixture(&a, "18", "odd-index");
+    /* An add-on or a person can name an index anything SQLite takes; the removal checks every index of
+     * the decks table by name, and must name this one as itself. */
+    exec_sql(path.p, "CREATE INDEX \"by \"\"name\"\" \" ON decks (name)");
+    CHECK(scalar(path.p, "SELECT count(*) FROM sqlite_master WHERE name = 'by \"name\" '") == 1, "the odd index is there");
+    col_deck_made made;
+    col_removal rm;
+    CHECK(col_create_deck(&a, path, S("Leaving"), &made, &e) == 0 && made.created, "a deck to remove");
+    int removed = col_remove_deck(&a, path, (double)made.id, &rm, &e) == 0;
+    CHECK(removed, "the deck is removed past an index named with quotes in it (%.*s)", removed ? 0 : (int)e.message.n,
+          removed ? "" : e.message.p);
+    ar_free(&a);
+}
+
 static void atomic_writes(void) {
     arena a = {0};
     col_err e;
@@ -1167,6 +1185,7 @@ int main(int argc, char **argv) {
     deck_counts();
     statements();
     notetype_throws();
+    odd_index_name();
     char cmd[4200];
     snprintf(cmd, sizeof cmd, "rm -rf '%s'", scratch);
     if (system(cmd) != 0) fprintf(stderr, "could not remove %s\n", scratch);
