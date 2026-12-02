@@ -642,9 +642,11 @@ def read_media(col: "Collection", filename: str) -> Optional[bytes]:
         return None
     folder = col.media.dir()
     full = os.path.join(folder, filename)
-    # Belt and braces after the shape check above: resolve and confirm the
-    # result is still inside the media folder.
-    if os.path.dirname(os.path.abspath(full)) != os.path.abspath(folder):
+    # The shape check above keeps the name from walking out; a link IN the
+    # folder can still point out of it (a shared deck can carry anything), so
+    # the file is read only where it resolves to inside the folder, links on
+    # both sides followed (the folder itself may be a link).
+    if os.path.dirname(os.path.realpath(full)) != os.path.realpath(folder):
         return None
     if not os.path.isfile(full):
         return None
