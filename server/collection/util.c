@@ -4,6 +4,7 @@
 #include <float.h>
 #include <math.h>
 #include <openssl/evp.h>
+#include <pthread.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -346,13 +347,22 @@ int js_cmp(str a, str b) {
     return i < a.n ? 1 : j < b.n ? -1 : 0;
 }
 
-int js_locale_cmp(str a, str b) {
+/* The root collator, opened once for the process: js_locale_cmp is a qsort comparison, and opening it
+ * per call was most of a sort's time (sample: ucol_open under 70% of js_locale_cmp). ICU's compare
+ * on an opened collator is safe from any number of threads. NULL when it would not open. */
+static UCollator *root_collator;
+static void open_root_collator(void) {
     UErrorCode e = U_ZERO_ERROR;
     UCollator *c = ucol_open("", &e);
-    if (U_FAILURE(e)) return js_cmp(a, b);
-    e = U_ZERO_ERROR;
-    UCollationResult r = ucol_strcollUTF8(c, a.p, (int32_t)a.n, b.p, (int32_t)b.n, &e);
-    ucol_close(c);
+    root_collator = U_FAILURE(e) ? NULL : c;
+}
+
+int js_locale_cmp(str a, str b) {
+    static pthread_once_t once = PTHREAD_ONCE_INIT;
+    pthread_once(&once, open_root_collator);
+    if (!root_collator) return js_cmp(a, b);
+    UErrorCode e = U_ZERO_ERROR;
+    UCollationResult r = ucol_strcollUTF8(root_collator, a.p, (int32_t)a.n, b.p, (int32_t)b.n, &e);
     return r == UCOL_LESS ? -1 : r == UCOL_GREATER ? 1 : 0;
 }
 
