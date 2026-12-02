@@ -69,8 +69,13 @@ ON_RENDER(labels_view) {
     cd_set_bool(delete_btn, "disabled", deleting);
 }
 
+/* An index of idx when the note has that field, else -1: a note's fields come as its row has them, and a
+ * row may have fewer than its note type names. panel_build passes every index of idx through it once, so
+ * an index the panel reads is either -1 or one of the note's fields. */
+static int32_t field_or_none(int32_t i) { return i >= 0 && (uint32_t)i < nfields ? i : -1; }
+
 static wire_str clip_of(int32_t i) {
-    if (i < 0 || (uint32_t)i >= nfields) return (wire_str){"", 0};
+    if (i < 0) return (wire_str){"", 0};
     return audio_src((wire_str){fields[i].p, fields[i].len});
 }
 
@@ -94,13 +99,19 @@ void panel_build(cd_region *editor, int64_t id, const wire_strs *f, const text *
     open_ = 1;
     note_id = id;
     langs = *l;
-    idx = amgi_fields_of(names, nnames);
     nfields = f->n;
     fields = cd_alloc((nfields ? nfields : 1) * sizeof *fields);
     for (uint32_t i = 0; i < nfields; i++) {
         fields[i] = (text){0, 0};
         text_set(&fields[i], f->v[i].p, f->v[i].len);
     }
+    idx = amgi_fields_of(names, nnames);
+    idx.cue = field_or_none(idx.cue);
+    idx.cue_audio = field_or_none(idx.cue_audio);
+    idx.target = field_or_none(idx.target);
+    idx.target_audio = field_or_none(idx.target_audio);
+    idx.language = field_or_none(idx.language);
+    idx.notes = field_or_none(idx.notes);
     busy = deleting = 0;
     text_free(&error);
 
@@ -186,7 +197,7 @@ static void save(void) {
 
 static void commit(uint32_t k) {
     int32_t i = index_of_key(k);
-    if (i < 0 || (uint32_t)i >= nfields || !inputs[k]) return;
+    if (i < 0 || !inputs[k]) return;
     char buf[4096];
     uint32_t n;
     if (!cd_input_whole(inputs[k], buf, sizeof buf, &n)) {
@@ -203,7 +214,7 @@ static void commit(uint32_t k) {
 
 static void redo(int side) {
     int32_t ti = side ? idx.cue : idx.target, ai = side ? idx.cue_audio : idx.target_audio;
-    if (ti < 0 || ai < 0 || busy || (uint32_t)ti >= nfields) return;
+    if (ti < 0 || ai < 0 || busy) return;
     char *t = cd_alloc(fields[ti].len + 1);
     uint32_t n = strip_tags(t, (wire_str){fields[ti].p, fields[ti].len});
     if (!n) {
@@ -245,8 +256,8 @@ ON_EVENT(redo_cue) {
 ON_EVENT(delete_pressed) {
     if (!open_ || deleting) return;
     int32_t ti = idx.target;
-    char *t = cd_alloc(ti >= 0 && (uint32_t)ti < nfields ? fields[ti].len + 1 : 1);
-    uint32_t n = ti >= 0 && (uint32_t)ti < nfields ? strip_tags(t, (wire_str){fields[ti].p, fields[ti].len}) : 0;
+    char *t = cd_alloc(ti >= 0 ? fields[ti].len + 1 : 1);
+    uint32_t n = ti >= 0 ? strip_tags(t, (wire_str){fields[ti].p, fields[ti].len}) : 0;
     confirm_ask("Delete this card?", t, n, "Its review history goes too, on every device you sync with.", "Delete", removed,
                 0);
     cd_free(t);
@@ -267,7 +278,7 @@ ON_ANSWER(clip_answered) {
     busy = 0;
     if (a.ok) {
         int32_t ai = side ? idx.cue_audio : idx.target_audio;
-        if (ai >= 0 && (uint32_t)ai < nfields) {
+        if (ai >= 0) {
             text_set(&fields[ai], c.reference.p, c.reference.len);
             save();
             /* the chip plays the new take: built again in its place (React's kept the old clip's bytes) */
