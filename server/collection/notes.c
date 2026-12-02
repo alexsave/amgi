@@ -694,6 +694,9 @@ void field_values(cx *c, conn *k, double deck, double notetype, double field, st
     "\\usepackage{amssymb,amsmath}\n\\pagestyle{empty}\n\\setlength{\\parindent}{0in}\n\\begin{document}\n"
 #define DEFAULT_LATEX_POST "\\end{document}"
 
+/* A card requirement's kind as the config stores it, or -1 for one spec_validate refuses. */
+static int req_kind(str kind) { return str_eq_c(kind, "none") ? 0 : str_eq_c(kind, "any") ? 1 : str_eq_c(kind, "all") ? 2 : -1; }
+
 void spec_validate(cx *c, const col_spec *spec) {
     if (!spec->name.n) cx_throw(c, NULL, 0, "a note type needs a name");
     if (!spec->nfields) cx_throw(c, NULL, 0, "a note type needs fields");
@@ -701,18 +704,22 @@ void spec_validate(cx *c, const col_spec *spec) {
         for (size_t j = i + 1; j < spec->nfields; j++)
             if (str_eq(js_lower(c->a, spec->fields[i]), js_lower(c->a, spec->fields[j]))) cx_throw(c, NULL, 0, "field names must be unique");
     if (!spec->ntemplates) cx_throw(c, NULL, 0, "a note type needs a card template");
+    for (size_t i = 0; i < spec->nreqs; i++)
+        if (req_kind(spec->reqs[i].kind) < 0)
+            cx_throw(c, NULL, 0, "unknown card requirement kind %.*s", (int)spec->reqs[i].kind.n, spec->reqs[i].kind.p);
 }
 
 typedef struct { const col_spec *spec; int64_t now; int64_t id; } nt_args;
 
-static void encode_config(cx *c, const col_spec *spec, buf *b) {
+/* Nothing here throws: the heap buffers it fills would be lost to the longjmp (spec_validate refused
+ * an unknown kind before anything was written). */
+static void encode_config(const col_spec *spec, buf *b) {
     pb_bytes_field(b, 3, spec->css.p, spec->css.n);
     pb_bytes_field(b, 5, DEFAULT_LATEX_PRE, sizeof DEFAULT_LATEX_PRE - 1);
     pb_bytes_field(b, 6, DEFAULT_LATEX_POST, sizeof DEFAULT_LATEX_POST - 1);
     for (size_t i = 0; i < spec->nreqs; i++) {
         const col_requirement *r = &spec->reqs[i];
-        int kind = str_eq_c(r->kind, "none") ? 0 : str_eq_c(r->kind, "any") ? 1 : str_eq_c(r->kind, "all") ? 2 : -1;
-        if (kind < 0) cx_throw(c, NULL, 0, "unknown card requirement kind %.*s", (int)r->kind.n, r->kind.p);
+        int kind = req_kind(r->kind);
         buf req = {0}, packed = {0};
         if (r->ord) pb_varint_field(&req, 1, (uint64_t)r->ord);
         if (kind) pb_varint_field(&req, 2, (uint64_t)kind);
@@ -728,9 +735,10 @@ static void encode_config(cx *c, const col_spec *spec, buf *b) {
 static void create_rows(cx *c, conn *k, void *arg) {
     nt_args *na = arg;
     const col_spec *spec = na->spec;
-    /* In the caller's one transaction (direct.c with_write). */
+    /* In the caller's one transaction (direct.c with_write). Every config is built on the heap and
+     * moved into the arena before the statement that could throw (a longjmp) runs. */
     buf cfg = {0};
-    encode_config(c, spec, &cfg);
+    encode_config(spec, &cfg);
     str config = buf_str(c->a, &cfg);
     buf_free(&cfg);
     sqlite3_stmt *st = q_prep(c, k, "INSERT INTO notetypes (id, name, mtime_secs, usn, config) VALUES (" ID_EXPR("notetypes") ", ?2, ?3, -1, ?4) RETURNING id");
@@ -747,12 +755,13 @@ static void create_rows(cx *c, conn *k, void *arg) {
         pb_bytes_field(&fc, 3, "Arial", 5);
         pb_varint_field(&fc, 4, 20);
         pb_varint_field(&fc, 9, random_id());
+        str config_f = buf_str(c->a, &fc);
+        buf_free(&fc);
         q_int(f, 1, na->id);
         q_int(f, 2, (int64_t)i);
         q_text(f, 3, spec->fields[i]);
-        q_blob(f, 4, fc.p, fc.n);
+        q_blob(f, 4, config_f.p, config_f.n);
         q_run(c, k, f);
-        buf_free(&fc);
     }
     sqlite3_stmt *t = q_prep(c, k, "INSERT INTO templates (ntid, ord, name, mtime_secs, usn, config) VALUES (?, ?, ?, 0, 0, ?)");
     for (size_t i = 0; i < spec->ntemplates; i++) {
@@ -760,12 +769,13 @@ static void create_rows(cx *c, conn *k, void *arg) {
         pb_bytes_field(&tc, 1, spec->templates[i].front.p, spec->templates[i].front.n);
         pb_bytes_field(&tc, 2, spec->templates[i].back.p, spec->templates[i].back.n);
         pb_varint_field(&tc, 8, random_id());
+        str config_t = buf_str(c->a, &tc);
+        buf_free(&tc);
         q_int(t, 1, na->id);
         q_int(t, 2, (int64_t)i);
         q_text(t, 3, spec->templates[i].name);
-        q_blob(t, 4, tc.p, tc.n);
+        q_blob(t, 4, config_t.p, config_t.n);
         q_run(c, k, t);
-        buf_free(&tc);
     }
     st = q_prep(c, k, "UPDATE col SET mod = ? WHERE id = 1");
     q_int(st, 1, na->now);

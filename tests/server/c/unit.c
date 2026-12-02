@@ -13,6 +13,8 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <sanitizer/allocator_interface.h>
+
 #include "../../../server/collection/core.h"
 #include "../../../server/collection/rng.h"
 #include "wire.h"
@@ -791,6 +793,48 @@ static void collection_safety(void) {
     ar_free(&a);
 }
 
+/* ---- a note type that fails half way: nothing it built on the heap outlives the throw ---- */
+/* Live heap bytes, as the sanitizer's allocator counts them (freed blocks waiting in its quarantine
+ * not among them): unit always builds with it (NATIVE_SAN). */
+static size_t heap_in_use(void) { return __sanitizer_get_current_allocated_bytes(); }
+static void notetype_throws(void) {
+    arena a = {0};
+    str path = fixture(&a, "18", "notetype-throws");
+    /* Big enough that a leak per try stands far above SQLite's own caches. */
+    size_t big = 64 * 1024;
+    char *text = malloc(big);
+    memset(text, 'x', big);
+    str fields[] = {S("Front"), S("Back")};
+    col_spec_template one = {S("Card 1"), S("{{Front}}"), S("{{Back}}")};
+    static int64_t req_fields[] = {0};
+    col_requirement odd = {0, S("some"), req_fields, 1};
+    /* an unknown requirement kind: refused while the config is being written */
+    col_spec bad_req = {S("Odd requirement"), fields, 2, &one, 1, (str){text, big}, &odd, 1};
+    /* two templates of one name: the second insert breaks the templates' unique index */
+    col_spec_template twice[] = {{S("Card"), (str){text, big}, S("{{Back}}")}, {S("Card"), (str){text, big}, S("{{Back}}")}};
+    col_spec same_name = {S("Twice named"), fields, 2, twice, 2, S(".card {}"), NULL, 0};
+    const col_spec *specs[] = {&bad_req, &same_name};
+    const char *what[] = {"an unknown requirement kind", "two templates of one name"};
+    for (int s = 0; s < 2; s++) {
+        size_t before = 0;
+        int all_failed = 1;
+        for (int i = 0; i < 21; i++) {
+            if (i == 1) before = heap_in_use(); /* after a first try, which warms SQLite up */
+            arena t = {0};
+            col_notetype_made ntm;
+            col_err e;
+            all_failed &= col_create_notetype(&t, path, specs[s], NULL, 0, &ntm, &e) != 0;
+            ar_free(&t);
+        }
+        size_t after = heap_in_use();
+        CHECK(all_failed, "%s: the note type is refused", what[s]);
+        CHECK(after < before + 256 * 1024, "%s: twenty refused tries leave the heap as it was (%zd bytes more)", what[s],
+              (ssize_t)(after - before));
+    }
+    free(text);
+    ar_free(&a);
+}
+
 /* ---- a deck's language pair: where it is stored, and what reads as none ---- */
 static int64_t col_mod_of(const char *path) {
     sqlite3 *db;
@@ -1122,6 +1166,7 @@ int main(int argc, char **argv) {
     deck_languages();
     deck_counts();
     statements();
+    notetype_throws();
     char cmd[4200];
     snprintf(cmd, sizeof cmd, "rm -rf '%s'", scratch);
     if (system(cmd) != 0) fprintf(stderr, "could not remove %s\n", scratch);
