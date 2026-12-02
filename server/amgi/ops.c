@@ -12,9 +12,6 @@ int ops_is_direct(const amgi_ops *o) { return !strcmp(o->t->mode, "direct"); }
 int ops_list_decks(arena *a, const amgi_ops *o, col_deck **out, size_t *n, col_err *e) {
     return ops_is_direct(o) ? col_list_decks(a, o->path, out, n, e) : col_bridge_list_decks(a, BR, out, n, e);
 }
-int ops_count_notes(arena *a, const amgi_ops *o, double deck, int64_t *out, col_err *e) {
-    return ops_is_direct(o) ? col_count_notes(a, o->path, deck, out, e) : col_bridge_count_notes(a, BR, deck, out, e);
-}
 int ops_list_notetypes(arena *a, const amgi_ops *o, col_notetype **out, size_t *n, col_err *e) {
     return ops_is_direct(o) ? col_list_notetypes(a, o->path, out, n, e) : col_bridge_list_notetypes(a, BR, out, n, e);
 }
@@ -88,6 +85,9 @@ int ops_remove_note(arena *a, const amgi_ops *o, double note, int64_t *note_id, 
 }
 int ops_has_media(arena *a, const amgi_ops *o, str name, int *out, col_err *e) {
     return ops_is_direct(o) ? col_has_media(a, o->path, name, out, e) : col_bridge_has_media(a, BR, name, out, e);
+}
+int ops_has_media_many(arena *a, const amgi_ops *o, const str *names, size_t n, int *out, col_err *e) {
+    return ops_is_direct(o) ? col_has_media_many(a, o->path, names, n, out, e) : col_bridge_has_media_many(a, BR, names, n, out, e);
 }
 int ops_read_media(arena *a, const amgi_ops *o, str name, int *found, str *bytes, col_err *e) {
     return ops_is_direct(o) ? col_read_media(a, o->path, name, found, bytes, e) : col_bridge_read_media(a, BR, name, found, bytes, e);

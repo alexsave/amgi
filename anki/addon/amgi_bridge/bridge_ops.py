@@ -91,11 +91,39 @@ def list_decks(col: "Collection") -> list[dict]:
     # which `all_names_and_ids` does not carry, so the legacy dicts come in one `col.decks.all()` call and
     # are looked up by id (the names keep their order). A value that is not two words reads as no pair
     # (""); the server checks the codes themselves.
+    #
+    # Each deck's note count rides along too (list_notes_in_deck's total: the notes with a card in the deck
+    # or a subdeck), all of them from one read of the cards, so the deck list is one request.
     pairs = {int(d["id"]): _pair_of(d) for d in col.decks.all()}
+    decks = col.decks.all_names_and_ids()
+    up: dict = {}
+    for d in decks:
+        for child in col.decks.deck_and_child_ids(d.id):
+            up.setdefault(int(child), []).append(d.id)
+    notes: dict = {}
+    for _nid, deck_ids in _note_decks(col):
+        for counted in {deck for did in deck_ids for deck in up.get(did, ())}:
+            notes[counted] = notes.get(counted, 0) + 1
     return [
-        {"id": d.id, "name": d.name, "known": pairs.get(d.id, ("", ""))[0], "learning": pairs.get(d.id, ("", ""))[1]}
-        for d in col.decks.all_names_and_ids()
+        {"id": d.id, "name": d.name, "known": pairs.get(d.id, ("", ""))[0], "learning": pairs.get(d.id, ("", ""))[1],
+         "notes": notes.get(d.id, 0)}
+        for d in decks
     ]
+
+
+def _note_decks(col: "Collection"):
+    """Each note with a card, and the decks its cards are in: (note id, [deck id, ...]), by note id."""
+    nid, dids = None, []
+    for row_nid, did in col.db.execute(
+        "select distinct c.nid, c.did from cards c join notes n on n.id = c.nid order by c.nid"
+    ):
+        if row_nid != nid:
+            if nid is not None:
+                yield nid, dids
+            nid, dids = row_nid, []
+        dids.append(int(did))
+    if nid is not None:
+        yield nid, dids
 
 
 # The deck's own add-on area is where Anki keeps every key it does not know, and what an add-on writes with
@@ -233,6 +261,11 @@ def has_media(col: "Collection", filename: str) -> bool:
     can skip a generation call it would only throw away.
     """
     return col.media.have(filename)
+
+
+def media_present(col: "Collection", names: Sequence[str]) -> list:
+    """The names, of those given, that has_media finds, in the order given."""
+    return [name for name in names if has_media(col, name)]
 
 
 def add_notes_bulk(col: "Collection", notes: Sequence[dict]) -> OpResult:

@@ -35,8 +35,8 @@ typedef struct {
 
 typedef struct { const char *status; int schema; } col_state; /* status "ok" (schema set), "locked", ... */
 /* known and learning: the deck's stored language pair (lang.h's codes), both empty when it has none (or
- * what it holds is not two known codes). */
-typedef struct { int64_t id; str name, known, learning; } col_deck;
+ * what it holds is not two known codes). notes: how many notes have a card in the deck or a subdeck of it. */
+typedef struct { int64_t id; str name, known, learning; int64_t notes; } col_deck;
 typedef struct { int64_t ord; str name, question, answer; } col_template;
 typedef struct {
     int64_t id;
@@ -118,6 +118,8 @@ int col_remove_note(arena *a, str path, double note, int64_t *note_id, int64_t *
 int col_update_note(arena *a, str path, double note, const str *fields, size_t nfields, int has_language, str language,
                     int has_learning_field, double learning_field, int *has_warning, str *warning, col_err *err);
 int col_has_media(arena *a, str path, str name, int *out, col_err *err);
+/* col_has_media for many names under one lock: out[i] for names[i]. */
+int col_has_media_many(arena *a, str path, const str *names, size_t n, int *out, col_err *err);
 int col_read_media(arena *a, str path, str name, int *found, str *bytes, col_err *err);
 int col_add_media(arena *a, str path, str name, const void *data, size_t len, str *stored, col_err *err);
 /* The file a server sends for media `name` of the collection at `path` (cbase's cb_send_file),

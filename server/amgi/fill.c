@@ -33,7 +33,9 @@ typedef struct {
 
 /* What a note needs of one job. */
 typedef enum { JOB_SKIPPED, JOB_UP_TO_DATE, JOB_NEEDS } job_state;
-typedef struct { job_state state; str text, wanted; } job_check;
+/* ask: amgi's clip of the current text that the field holds, when whether its file is in the media folder decides between
+ * JOB_NEEDS (the state until it is asked) and JOB_UP_TO_DATE; empty when nothing is left to ask. */
+typedef struct { job_state state; str text, wanted, ask; } job_check;
 
 static str deck_gone(void) { return S("This deck no longer exists."); }
 
@@ -95,13 +97,12 @@ static str clip_stem(str name) {
     return name.n >= n ? str_sub(name, 0, n) : name;
 }
 
-/* What job j needs of note n. -1 with e when the media folder could not be asked. */
-static int check_job(arena *a, const amgi_ops *o, const fill_cfg *cfg, const fill_job *j, const col_note *n, job_check *out,
-                     col_err *e) {
-    *out = (job_check){JOB_SKIPPED, S(""), S("")};
-    if ((size_t)j->text_field >= n->nfields || (size_t)j->audio_field >= n->nfields) return 0;
+/* What job j needs of note n, short of asking the media folder (out->ask names the clip to ask after). */
+static void check_job(arena *a, const fill_cfg *cfg, const fill_job *j, const col_note *n, job_check *out) {
+    *out = (job_check){JOB_SKIPPED, S(""), S(""), S("")};
+    if ((size_t)j->text_field >= n->nfields || (size_t)j->audio_field >= n->nfields) return;
     str text = col_spoken_text(a, n->fields[j->text_field]);
-    if (!text.n) return 0;
+    if (!text.n) return;
     out->text = text;
     out->wanted = amgi_media_name(a, text, j->language, "wav");
     out->state = JOB_NEEDS;
@@ -117,24 +118,36 @@ static int check_job(arena *a, const amgi_ops *o, const fill_cfg *cfg, const fil
      * it is, in the plan and in the fill's own re-check alike (both come here). Only amgi's own clips are refilled, by the rule below. */
     if (nforeign) {
         out->state = JOB_UP_TO_DATE;
-        return 0;
+        return;
     }
-    if (nowned != 1 || owned->html != cfg->html || !str_eq(clip_stem(owned->name), clip_stem(out->wanted))) return 0;
-    int has;
-    if (ops_has_media(a, o, owned->name, &has, e)) return -1;
-    if (has) out->state = JOB_UP_TO_DATE;
-    return 0;
+    if (nowned != 1 || owned->html != cfg->html || !str_eq(clip_stem(owned->name), clip_stem(out->wanted))) return;
+    out->ask = owned->name;
 }
 
-/* A note's state: it needs a clip when any of its jobs does; is up to date when it has a job and none needs one; else skipped.
- * 0, or -1 with e when the media folder could not be asked. */
-static int check_note(arena *a, const amgi_ops *o, const fill_cfg *cfg, const col_note *n, job_check *checks, job_state *state,
-                      col_err *e) {
-    *state = JOB_SKIPPED;
-    for (int k = 0; k < cfg->njobs; k++) {
-        if (check_job(a, o, cfg, &cfg->jobs[k], n, &checks[k], e)) return -1;
-        if (checks[k].state == JOB_NEEDS) *state = JOB_NEEDS;
-        else if (checks[k].state == JOB_UP_TO_DATE && *state == JOB_SKIPPED) *state = JOB_UP_TO_DATE;
+/* The state of each of n notes (all of the config's note type): it needs a clip when any of its jobs does; is up to date when it
+ * has a job and none needs one; else skipped. checks holds 2 per note. The media folder is asked once for all of them: in bridge
+ * mode one request, not one per note. 0, or -1 with e when the media folder could not be asked. */
+static int check_notes(arena *a, const amgi_ops *o, const fill_cfg *cfg, const col_note *const *notes, size_t n, job_check *checks,
+                       job_state *states, col_err *e) {
+    str *names = ar_alloc(a, (2 * n + 1) * sizeof *names);
+    size_t nnames = 0;
+    for (size_t i = 0; i < n; i++)
+        for (int k = 0; k < cfg->njobs; k++) {
+            job_check *ck = &checks[2 * i + (size_t)k];
+            check_job(a, cfg, &cfg->jobs[k], notes[i], ck);
+            if (ck->ask.n) names[nnames++] = ck->ask;
+        }
+    int *has = ar_alloc(a, (nnames + 1) * sizeof *has);
+    if (nnames && ops_has_media_many(a, o, names, nnames, has, e)) return -1;
+    size_t at = 0;
+    for (size_t i = 0; i < n; i++) {
+        states[i] = JOB_SKIPPED;
+        for (int k = 0; k < cfg->njobs; k++) {
+            job_check *ck = &checks[2 * i + (size_t)k];
+            if (ck->ask.n && has[at++]) ck->state = JOB_UP_TO_DATE;
+            if (ck->state == JOB_NEEDS) states[i] = JOB_NEEDS;
+            else if (ck->state == JOB_UP_TO_DATE && states[i] == JOB_SKIPPED) states[i] = JOB_UP_TO_DATE;
+        }
     }
     return 0;
 }
@@ -150,15 +163,18 @@ void amgi_fill_plan(arena *a, const amgi_ops *o, const char *mode, double deck_i
     for (double offset = 0;;) {
         col_page page;
         if (ops_list_notes(a, o, deck_id, offset, 200, &page, &e)) return amgi_send_text(res, 500, e.message);
+        const col_note **mine = ar_alloc(a, (page.n + 1) * sizeof *mine);
+        size_t nmine = 0;
         for (size_t i = 0; i < page.n; i++) {
-            const col_note *n = &page.notes[i];
-            if (n->notetype_id != cfg.notetype_id) {
-                w.skipped++;
-                continue;
-            }
-            job_check checks[2];
-            job_state s;
-            if (check_note(a, o, &cfg, n, checks, &s, &e)) return amgi_send_text(res, 500, e.message);
+            if (page.notes[i].notetype_id == cfg.notetype_id) mine[nmine++] = &page.notes[i];
+            else w.skipped++;
+        }
+        job_check *checks = ar_alloc(a, (2 * nmine + 1) * sizeof *checks);
+        job_state *states = ar_alloc(a, (nmine + 1) * sizeof *states);
+        if (check_notes(a, o, &cfg, mine, nmine, checks, states, &e)) return amgi_send_text(res, 500, e.message);
+        for (size_t i = 0; i < nmine; i++) {
+            const col_note *n = mine[i];
+            job_state s = states[i];
             if (s == JOB_NEEDS) {
                 if (w.nto_fill == cap) {
                     wire_fill_note *grown = ar_alloc(a, (cap = cap ? cap * 2 : 256) * sizeof *grown);
@@ -192,7 +208,8 @@ void amgi_fill_note(arena *a, const amgi_ops *o, const char *mode, double note_i
      * Gemini is not asked. */
     job_check checks[2];
     job_state s;
-    if (check_note(a, o, &cfg, &n, checks, &s, &e)) return amgi_send_text(res, 500, e.message);
+    const col_note *one = &n;
+    if (check_notes(a, o, &cfg, &one, 1, checks, &s, &e)) return amgi_send_text(res, 500, e.message);
     if (s != JOB_NEEDS) return amgi_send_wire(a, res, 200, WK_NOTE_CHANGED, &done);
     if (amgi_admission_refused(a, res)) return;
     str *fields = ar_alloc(a, (n.nfields + 1) * sizeof(str));

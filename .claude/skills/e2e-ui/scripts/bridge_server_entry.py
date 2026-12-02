@@ -109,6 +109,9 @@ class SyncDispatcher:
     def has_media(self, filename: str) -> bool:
         return ops.has_media(self._col, filename)
 
+    def media_present(self, names: list) -> list:
+        return ops.media_present(self._col, names)
+
     def read_media(self, filename: str):
         return ops.read_media(self._col, filename)
 

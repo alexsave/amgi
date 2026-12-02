@@ -44,7 +44,7 @@ class FakeDispatcher:
 
     def list_decks(self):
         self._record("list_decks")
-        return [{"id": 1, "name": "Default", "known": "en", "learning": "ko"}, {"id": 2, "name": "Other", "known": "", "learning": ""}]
+        return [{"id": 1, "name": "Default", "known": "en", "learning": "ko", "notes": 3}, {"id": 2, "name": "Other", "known": "", "learning": "", "notes": 0}]
 
     def list_notetypes(self):
         self._record("list_notetypes")
@@ -331,7 +331,7 @@ class RoutingTests(BridgeServerTestCase):
     def test_get_decks(self):
         status, _headers, body = self._request("GET", "/decks", headers=self._auth_headers(), answer="b_decks")
         self.assertEqual(status, 200)
-        self.assertEqual(body, {"decks": [{"id": 1, "name": "Default", "known": "en", "learning": "ko"}, {"id": 2, "name": "Other", "known": "", "learning": ""}]})
+        self.assertEqual(body, {"decks": [{"id": 1, "name": "Default", "known": "en", "learning": "ko", "notes": 3}, {"id": 2, "name": "Other", "known": "", "learning": "", "notes": 0}]})
 
     def test_get_notetypes(self):
         status, _headers, body = self._request("GET", "/notetypes", headers=self._auth_headers(), answer="b_notetypes")

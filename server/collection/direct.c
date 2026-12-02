@@ -20,6 +20,9 @@ void note_update(cx *c, conn *k, double note_id, const str *given, size_t ngiven
 void note_remove(cx *c, conn *k, double note_id, int64_t *out_id, int64_t *removed);
 void note_get(cx *c, conn *k, double note_id, col_note *out);
 void notes_count(cx *c, conn *k, double deck, int64_t *out);
+/* Every deck's notes_count at once, out[i] for decks[i]: one read of the cards, a deck counting the notes
+ * of its subdecks too (deck_and_child_ids's rule) and a note once however many of its cards it holds. */
+void deck_note_counts(cx *c, conn *k, const deck_row *decks, size_t n, int64_t *out);
 void notes_page(cx *c, conn *k, double deck, double offset, double limit, col_note **out, size_t *nout);
 void field_values(cx *c, conn *k, double deck, double notetype, double field, str **out, size_t *nout);
 void spec_validate(cx *c, const col_spec *spec);
@@ -195,8 +198,10 @@ typedef struct { col_deck *decks; size_t n; } decks_out;
 static void list_decks_conn(cx *c, conn *k, void *arg) {
     decks_out *o = arg;
     deck_row *rows = list_decks_for_schema(c, k, &o->n, NULL);
+    int64_t *notes = ar_alloc(c->a, (o->n + 1) * sizeof *notes);
+    deck_note_counts(c, k, rows, o->n, notes);
     o->decks = ar_alloc(c->a, (o->n + 1) * sizeof *o->decks);
-    for (size_t i = 0; i < o->n; i++) o->decks[i] = (col_deck){rows[i].id, rows[i].name, rows[i].known, rows[i].learning};
+    for (size_t i = 0; i < o->n; i++) o->decks[i] = (col_deck){rows[i].id, rows[i].name, rows[i].known, rows[i].learning, notes[i]};
 }
 static void list_decks_fn(cx *c, str path, void *arg) { with_collection(c, path, list_decks_conn, arg); }
 int col_list_decks(arena *a, str path, col_deck **out, size_t *n, col_err *err) {
@@ -454,6 +459,17 @@ static void has_fn(cx *c, str path, void *arg) {
 int col_has_media(arena *a, str path, str name, int *out, col_err *err) {
     has_args h = {name, out};
     return locked(a, path, has_fn, &h, err);
+}
+
+typedef struct { const str *names; size_t n; int *out; } has_many_args;
+static void has_many_fn(cx *c, str path, void *arg) {
+    has_many_args *h = arg;
+    str dir = media_dir_for(c, path);
+    for (size_t i = 0; i < h->n; i++) h->out[i] = media_exists(c, dir, h->names[i]);
+}
+int col_has_media_many(arena *a, str path, const str *names, size_t n, int *out, col_err *err) {
+    has_many_args h = {names, n, out};
+    return locked(a, path, has_many_fn, &h, err);
 }
 
 typedef struct { str name; int *found; str *bytes; } read_args;

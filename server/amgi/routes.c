@@ -142,11 +142,8 @@ static void h_decks_get(rq *q) {
     col_err e = {0};
     if (ops_list_decks(q->a, &q->o, &d, &n, &e)) return fail500(q, &e);
     wire_decks w = {mode_of(q), ar_alloc(q->a, (n + 1) * sizeof(wire_deck)), (uint32_t)n};
-    for (size_t i = 0; i < n; i++) {
-        int64_t count;
-        if (ops_count_notes(q->a, &q->o, (double)d[i].id, &count, &e)) return fail500(q, &e);
-        w.decks[i] = (wire_deck){d[i].id, amgi_ws(d[i].name), amgi_u32((double)count), amgi_ws(d[i].known), amgi_ws(d[i].learning)};
-    }
+    for (size_t i = 0; i < n; i++)
+        w.decks[i] = (wire_deck){d[i].id, amgi_ws(d[i].name), amgi_u32((double)d[i].notes), amgi_ws(d[i].known), amgi_ws(d[i].learning)};
     amgi_send_wire(q->a, q->res, 200, WK_DECKS, &w);
 }
 

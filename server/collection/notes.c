@@ -532,6 +532,63 @@ void notes_count(cx *c, conn *k, double deck, int64_t *out) {
     q_done(st);
 }
 
+typedef struct { int64_t id; size_t at; } deck_at;
+static int deck_at_cmp(const void *x, const void *y) {
+    int64_t a = ((const deck_at *)x)->id, b = ((const deck_at *)y)->id;
+    return a < b ? -1 : a > b;
+}
+typedef struct { str key; size_t at; } deck_key;
+static int deck_key_cmp(const void *x, const void *y) {
+    str a = ((const deck_key *)x)->key, b = ((const deck_key *)y)->key;
+    int r = memcmp(a.p, b.p, a.n < b.n ? a.n : b.n);
+    return r ? r : (a.n > b.n) - (a.n < b.n);
+}
+
+void deck_note_counts(cx *c, conn *k, const deck_row *decks, size_t n, int64_t *out) {
+    /* up[i]: the decks that count a note in decks[i], itself and every deck it is a subdeck of: the decks
+     * whose folded name is its own cut at a "::" (deck_and_child_ids's rule, looked up the other way). */
+    deck_key *by_key = ar_alloc(c->a, (n + 1) * sizeof *by_key);
+    for (size_t i = 0; i < n; i++) by_key[i] = (deck_key){fold_key(c, decks[i].name), i};
+    qsort(by_key, n, sizeof *by_key, deck_key_cmp);
+    size_t **up = ar_alloc(c->a, (n + 1) * sizeof *up), *nup = ar_alloc(c->a, (n + 1) * sizeof *nup);
+    for (size_t i = 0; i < n; i++) {
+        str own = fold_key(c, decks[i].name);
+        size_t cuts = 1;
+        for (size_t at = 0; at + 1 < own.n; at++) cuts += own.p[at] == ':' && own.p[at + 1] == ':';
+        up[i] = ar_alloc(c->a, cuts * sizeof **up);
+        up[i][0] = i;
+        nup[i] = 1;
+        for (size_t at = 0; at + 1 < own.n; at++) {
+            if (own.p[at] != ':' || own.p[at + 1] != ':') continue;
+            deck_key want = {str_sub(own, 0, at), 0};
+            const deck_key *parent = bsearch(&want, by_key, n, sizeof *by_key, deck_key_cmp);
+            if (parent && parent->at != i) up[i][nup[i]++] = parent->at;
+        }
+    }
+    deck_at *by_id = ar_alloc(c->a, (n + 1) * sizeof *by_id);
+    for (size_t i = 0; i < n; i++) by_id[i] = (deck_at){decks[i].id, i}, out[i] = 0;
+    qsort(by_id, n, sizeof *by_id, deck_at_cmp);
+    /* last[j]: the note deck j counted last; the rows come by note, so a note with two cards under one
+     * deck counts there once. */
+    int64_t *last = ar_alloc(c->a, (n + 1) * sizeof *last);
+    unsigned char *any = ar_alloc(c->a, n + 1);
+    memset(any, 0, n + 1);
+    sqlite3_stmt *st = q_prep(c, k, "SELECT DISTINCT c.nid, c.did FROM cards c JOIN notes n ON n.id = c.nid ORDER BY c.nid");
+    while (q_step(c, k, st)) {
+        int64_t nid = sqlite3_column_int64(st, 0);
+        deck_at key = {sqlite3_column_int64(st, 1), 0};
+        const deck_at *d = bsearch(&key, by_id, n, sizeof *by_id, deck_at_cmp);
+        if (!d) continue;
+        for (size_t u = 0; u < nup[d->at]; u++) {
+            size_t j = up[d->at][u];
+            if (any[j] && last[j] == nid) continue;
+            any[j] = 1, last[j] = nid;
+            out[j]++;
+        }
+    }
+    q_done(st);
+}
+
 /* tags.trim().split(/\s+/), or none. */
 static str *split_tags(cx *c, str tags, size_t *n) {
     str t = js_trim(tags);
