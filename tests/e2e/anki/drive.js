@@ -186,9 +186,16 @@ const isAmberDominant = (c) => c.r > c.g + 15 && c.r > c.b + 15;
 const isGreenDominant = (c) => c.g > c.r + 10 && c.g >= c.b;
 const isBlueDominant = (c) => c.b > c.r + 10 && c.b > c.g + 10;
 
-async function startReview(page, port) {
-    const front = fs.readFileSync(path.join(ROOT, 'anki', 'notetype', 'front.html'), 'utf8');
-    const back = fs.readFileSync(path.join(ROOT, 'anki', 'notetype', 'back.html'), 'utf8');
+/** The note type's two card templates: the forward card, and the reversed one (anki/notetype/*-reverse.html). */
+const TEMPLATES = {
+    forward: { front: 'front.html', back: 'back.html' },
+    reversed: { front: 'front-reverse.html', back: 'back-reverse.html' },
+};
+
+async function startReview(page, port, direction = 'forward') {
+    const files = TEMPLATES[direction];
+    const front = fs.readFileSync(path.join(ROOT, 'anki', 'notetype', files.front), 'utf8');
+    const back = fs.readFileSync(path.join(ROOT, 'anki', 'notetype', files.back), 'utf8');
     await page.goto(`http://127.0.0.1:${port}/reviewer.html`, { waitUntil: 'load' });
     await page.evaluate((config) => window.harness.start(config), { front, back, cards: CARDS });
 }
@@ -686,8 +693,8 @@ async function withoutCueAudio(browser, port, logs) {
  * template can stop Anki from winning the race, so the recording has to
  * survive it.
  */
-async function hearItAgainWhileRecording(browser, port, logs) {
-    process.stdout.write('\nhearing the cue again while the microphone is open\n');
+async function hearItAgainWhileRecording(browser, port, logs, direction) {
+    process.stdout.write(`\nhearing the cue again while the microphone is open (${direction} card)\n`);
     const page = await browser.newPage();
     watch(page, logs);
     // 1.5s of room tone before each take's "speech", so there is time to miss
@@ -704,7 +711,7 @@ async function hearItAgainWhileRecording(browser, port, logs) {
             return stream;
         };
     });
-    await startReview(page, port);
+    await startReview(page, port, direction);
 
     const replay = () =>
         page.evaluate(() => {
@@ -911,7 +918,9 @@ async function main() {
             withoutCueAudio,
             withoutAudioContext,
             whenAnkiRevealsFirst,
-            hearItAgainWhileRecording,
+            // Both directions: the reversed card is its own template, and once shipped without the button.
+            (b, p, l) => hearItAgainWhileRecording(b, p, l, 'forward'),
+            (b, p, l) => hearItAgainWhileRecording(b, p, l, 'reversed'),
         ]) {
             await run(browser, port, logs);
         }
