@@ -37,13 +37,19 @@ int media_read(cx *c, str dir, str name, str *out);
 /* A ticket lock: callers are served in the order they asked, as the promise chain serves them, so a
  * write queued behind a long one is never overtaken by a later arrival.
  *
+ * A path's entry lives while someone holds or waits for its lock: lock_for counts a user in and
+ * lock_drop counts it out, both under locks_lock, and the last one out frees it. Every caller that
+ * could be ordered against another is a user at once, so a fresh entry made after the last one went
+ * starts no one out of turn; and a request naming a path it never touches again leaves nothing behind.
+ *
  * A ticket is always given back: the op runs inside cx_try (locked below), so a throw, which is a
- * longjmp out of the op, lands before lock_give. A thread is never cancelled while it holds one:
+ * longjmp out of the op, lands before lock_drop. A thread is never cancelled while it holds one:
  * nothing in amgi's C or in cbase cancels a thread (tests/server/c/c_rules.c fails if one
  * appears), so no cancellation point can leave a ticket taken and its path stuck. */
 typedef struct path_lock {
     struct path_lock *next;
     char *key;
+    size_t users; /* under locks_lock */
     pthread_mutex_t m;
     pthread_cond_t turn;
     uint64_t next_ticket, serving;
@@ -51,6 +57,16 @@ typedef struct path_lock {
 static path_lock *locks;
 static pthread_mutex_t locks_lock = PTHREAD_MUTEX_INITIALIZER;
 
+/* How many paths have a lock now; unit.c checks none outlives its users. */
+size_t path_locks_live(void) {
+    pthread_mutex_lock(&locks_lock);
+    size_t n = 0;
+    for (path_lock *l = locks; l; l = l->next) n++;
+    pthread_mutex_unlock(&locks_lock);
+    return n;
+}
+
+/* The path's lock, with this caller counted as one of its users until lock_drop. */
 static path_lock *lock_for(arena *a, str path) {
     cx c = {a, NULL, {0}};
     str key = path_resolve(c.a, path);
@@ -69,6 +85,7 @@ static path_lock *lock_for(arena *a, str path) {
         l->next = locks;
         locks = l;
     }
+    l->users++;
     pthread_mutex_unlock(&locks_lock);
     return l;
 }
@@ -80,11 +97,23 @@ static void lock_take(path_lock *l) {
     pthread_mutex_unlock(&l->m);
 }
 
-static void lock_give(path_lock *l) {
+/* Give the ticket back and count this caller out; the last user frees the entry. */
+static void lock_drop(path_lock *l) {
     pthread_mutex_lock(&l->m);
     l->serving++;
     pthread_cond_broadcast(&l->turn);
     pthread_mutex_unlock(&l->m);
+    pthread_mutex_lock(&locks_lock);
+    if (--l->users == 0) {
+        path_lock **at = &locks;
+        while (*at != l) at = &(*at)->next;
+        *at = l->next;
+        pthread_mutex_destroy(&l->m);
+        pthread_cond_destroy(&l->turn);
+        free(l->key);
+        free(l);
+    }
+    pthread_mutex_unlock(&locks_lock);
 }
 
 /* Run fn under the path's lock, catching what it throws into *err. */
@@ -99,7 +128,7 @@ static int locked(arena *a, str path, void (*fn)(cx *, str, void *), void *arg, 
     cx c = {a, NULL, {0}};
     locked_args l = {path, arg, fn};
     int r = cx_try(&c, locked_body, &l);
-    lock_give(pl);
+    lock_drop(pl);
     if (r < 0 && err) *err = c.err;
     return r;
 }

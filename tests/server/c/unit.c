@@ -20,6 +20,7 @@
 int media_exists(cx *c, str dir, str name);
 int media_read(cx *c, str dir, str name, str *out);
 int wire_length_fits(size_t n);
+size_t path_locks_live(void);
 #define AJ_MAX_DEPTH_TESTED 256
 #define TEMPLATE_MAX_DEPTH_TESTED 256
 
@@ -477,6 +478,16 @@ static void core_state(void) {
         all &= ads[i].ok;
     }
     CHECK(all, "sixteen concurrent adds all land");
+    CHECK(path_locks_live() == 0, "no path lock outlives its last user (%zu left)", path_locks_live());
+    /* Every collection path a request names gets a lock while it is in use, and only then. */
+    for (int i = 0; i < 1000; i++) {
+        char name[4200];
+        snprintf(name, sizeof name, "%s/nowhere-%d/collection.anki2", scratch, i);
+        col_state st;
+        col_err e;
+        col_status(&a, str_c(name), &st, &e);
+    }
+    CHECK(path_locks_live() == 0, "a thousand paths asked after leave no lock behind (%zu left)", path_locks_live());
     int64_t count;
     col_err e;
     CHECK(col_count_notes(&a, path, 1, &count, &e) == 0 && count == 16, "and are all there (%lld)", (long long)count);
