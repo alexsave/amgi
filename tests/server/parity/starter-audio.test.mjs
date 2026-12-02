@@ -194,6 +194,28 @@ test('a recording run writes each clip and its voices.tsv row, with the voice it
     }
 });
 
+test('takes.tsv is append-only: a cache with more takes than there are clips records the next run, every take kept', async () => {
+    const paths = scratch();
+    const fake = await fakeGemini(e2eScript());
+    try {
+        // Each run appends a line per clip it records (a --rerecord or a run per language adds up), so the cache may hold many more
+        // takes than the starter has clips: here 20000 older takes of the ko clips, on a model the run does not use.
+        const ko = shippedRows().filter((row) => row.language === 'ko');
+        fs.mkdirSync(paths.cache, { recursive: true });
+        const old = [];
+        for (let i = 0; i < 2000; i++) for (const row of ko) old.push(`${row.file}\tko\tgemini-old\tKore\t1\n`);
+        fs.writeFileSync(path.join(paths.cache, 'takes.tsv'), old.join(''));
+        const { code, stderr } = await run(dirArgs(paths, '--only', 'ko'), envFor(paths, fake));
+        assert.equal(code, 0, stderr);
+        assert.equal(fake.of('speech').length, 10, 'an older model\'s take is recorded again');
+        for (const row of manifestOf(paths)) assert.equal(row.model, LITE);
+        const lines = fs.readFileSync(path.join(paths.cache, 'takes.tsv'), 'utf8').trimEnd().split('\n');
+        assert.equal(lines.length, 20010, 'the older takes are kept and the new ones appended');
+    } finally {
+        await fake.close();
+    }
+});
+
 test('the same seed gives the same voice per clip: two cold runs write the same voices.tsv', async () => {
     const first = scratch();
     const second = scratch();
