@@ -443,12 +443,12 @@ int amgi_starter_audio(int argc, char **argv, const char *root) {
         gem_close();
         return ar_free(&a), RC_FAIL;
     }
+    /* takes.tsv is append-only, so it may hold many more takes than there are clips: room for every take it
+     * has and one more per clip this run records. */
     size_t ntakes;
-    sa_take *takes = ar_alloc(&a, (nclips + 1) * sizeof *takes);
-    {
-        sa_take *old = read_takes(&a, cache, &ntakes);
-        memcpy(takes, old, ntakes * sizeof *takes);
-    }
+    sa_take *old = read_takes(&a, cache, &ntakes);
+    sa_take *takes = ar_alloc(&a, (ntakes + nwanted + 1) * sizeof *takes);
+    memcpy(takes, old, ntakes * sizeof *takes);
     size_t failed = 0, done_total = 0, index = 0;
     char **failures = ar_alloc(&a, (nwanted + 1) * sizeof *failures);
     int rc = RC_OK;
