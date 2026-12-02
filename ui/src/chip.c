@@ -1,7 +1,7 @@
 /* AudioChip: one audio control, wherever a clip can be played. Its bytes are fetched on the first
  * press (GET /media/<name>, with the settings headers, which is why it is never an <audio src>),
- * decoded once through cdom_audio and kept by filename, and played through Web Audio. Pressing one
- * chip stops whichever other chip is playing. */
+ * decoded once through cdom_audio and kept by filename while a chip of that name is on the page, and
+ * played through Web Audio. Pressing one chip stops whichever other chip is playing. */
 #include "app.h"
 
 enum { IDLE, LOADING, PLAYING, BROKEN };
@@ -21,7 +21,9 @@ typedef struct {
 } chip;
 static chip chips[CHIPS];
 
-/* Decoded clips by filename, kept for the page's life: a list shows each clip once or twice. */
+/* Decoded clips by filename, one each, kept while a chip of that name is built: a chip on the page
+ * replays at once, and a clip goes with the last chip that showed it (chip_release), so the cache
+ * holds at most one clip per chip slot however many pages a visit goes through. */
 typedef struct { text filename; uint32_t clip; } cached;
 static cached *cache;
 static uint32_t ncache;
@@ -116,11 +118,21 @@ int32_t chip_build(cd_region *owner, const char *filename, uint32_t flen, const 
 
 cd_id chip_node(int32_t slot) { return slot >= 0 && slot < CHIPS && chips[slot].used ? chips[slot].node : 0; }
 
-/* The chip stops and its slot is free; its clip stays cached. */
+/* The chip stops and its slot is free; its clip goes too unless another chip of the name is still built. */
 static void chip_release(chip *c) {
     if (c->state == PLAYING && c->voice) cd_audio_stop(c->voice);
     c->used = 0;
     c->voice = 0;
+    int shown = 0;
+    for (int i = 0; i < CHIPS && !shown; i++)
+        shown = chips[i].used && same(chips[i].filename.p, chips[i].filename.len, c->filename.p, c->filename.len);
+    for (uint32_t i = 0; i < ncache && !shown; i++)
+        if (same(cache[i].filename.p, cache[i].filename.len, c->filename.p, c->filename.len)) {
+            cd_audio_free(cache[i].clip);
+            text_free(&cache[i].filename);
+            cache[i] = cache[--ncache];
+            break;
+        }
     text_free(&c->filename);
     text_free(&c->label);
 }
@@ -203,8 +215,13 @@ void chips_audio_loaded(uint32_t token, uint32_t clip) {
         if (c) set_state(c, BROKEN);
         return;
     }
-    /* kept by filename even when its chip went meanwhile: the next press plays at once */
-    if (c) {
+    /* kept by filename while its chip is built: the next press plays at once. A chip that went meanwhile
+     * has nothing to keep it for, and a name another chip of it loaded meanwhile is kept once. */
+    uint32_t had = c ? cached_clip(&c->filename) : CD_AUDIO_FAILED;
+    if (had != CD_AUDIO_FAILED) {
+        cd_audio_free(clip);
+        play(c, had);
+    } else if (c) {
         cache = cd_realloc(cache, (ncache + 1) * sizeof *cache);
         cache[ncache] = (cached){{0, 0}, clip};
         text_set(&cache[ncache].filename, c->filename.p, c->filename.len);
