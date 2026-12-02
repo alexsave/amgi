@@ -64,7 +64,8 @@ Every call reads five plain headers, each value percent-encoded (`server/amgi/we
   Without it, and without a working bridge, every call answers `mode` `unconfigured`.
 - `X-Amgi-Profile`: that profile's name.
 - `X-Amgi-Base-Dir`: another Anki folder than the usual one; leave it out for the user's own.
-  Install acts only on a folder Anki has opened (it holds `prefs21.db`), and refuses an amgi add-on folder there that is a link.
+  Install acts on a folder named here only when Anki has opened it (it holds `prefs21.db`); the usual folder it installs into even before Anki first runs, as Anki's first launch keeps it and loads its add-ons.
+  Either way it refuses an amgi add-on folder there that is a link.
 - `X-Amgi-Bridge-Url` and `X-Amgi-Bridge-Token`: optional.
   The token and port are in Anki under Tools > amgi: Bridge status..., which is also where the bridge is switched on (it is off by default).
   When the bridge answers, amgi uses it; otherwise it falls back to the file.

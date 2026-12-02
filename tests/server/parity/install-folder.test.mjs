@@ -1,9 +1,11 @@
 // POST /api/anki/install writes amgi's add-ons into <Anki folder>/addons21 and prunes, from amgi's
-// own add-on folders there, every file this build does not ship. The Anki folder comes in a header
-// or the request body (the setting's override), so the server only acts on a folder Anki has made:
-// one holding prefs21.db, which Anki writes the first time it opens. And it only prunes a folder of
-// amgi's own: an add-on folder that is a link points somewhere else, whose files are not amgi's to
-// delete (server/amgi/install.c, anki_folder and own_folder).
+// own add-on folders there, every file this build does not ship. A folder named in a header or the
+// request body (the setting's override) must be one Anki has made: one holding prefs21.db, which Anki
+// writes the first time it opens. The default folder, which the server works out itself, is
+// installed into before Anki has ever run: Anki's first launch keeps a pre-made Anki2 and loads its
+// addons21. And it only prunes a folder of amgi's own: an add-on folder that is a link points
+// somewhere else, whose files are not amgi's to delete (server/amgi/install.c, anki_folder and
+// own_folder).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -26,8 +28,8 @@ after(async () => {
 async function install(dir) {
     const response = await fetch(new URL('/api/anki/install', app.url), {
         method: 'POST',
-        headers: { 'content-type': WIRE_MIME, 'x-amgi-base-dir': encodeURIComponent(dir) },
-        body: encode('q_install', { baseDirOverride: dir }),
+        headers: { 'content-type': WIRE_MIME, ...(dir ? { 'x-amgi-base-dir': encodeURIComponent(dir) } : {}) },
+        body: encode('q_install', dir ? { baseDirOverride: dir } : {}),
     });
     const bytes = Buffer.from(await response.arrayBuffer());
     return { status: response.status, error: response.status === 200 ? null : decode('error', bytes)?.error };
@@ -67,4 +69,13 @@ test('a folder Anki has made gets the add-ons, and a stale file in them goes', a
     assert.equal(r.status, 200, `installed (${r.status} ${r.error})`);
     for (const addon of ['amgi_mic', 'amgi_bridge']) assert.ok(fs.existsSync(path.join(dir, 'addons21', addon, '__init__.py')), `${addon} is there`);
     assert.ok(!fs.existsSync(path.join(dir, 'addons21', 'amgi_bridge', 'stale.py')), 'the file this build does not ship is gone');
+});
+
+test('the default folder is installed into before Anki has ever opened: its Anki2 and addons21 are made', async () => {
+    const anki2 = path.join(app.home, 'Library', 'Application Support', 'Anki2');
+    assert.ok(!fs.existsSync(anki2), 'Anki has never run in this home');
+    const r = await install(null);
+    assert.equal(r.status, 200, `installed (${r.status} ${r.error})`);
+    for (const addon of ['amgi_mic', 'amgi_bridge']) assert.ok(fs.existsSync(path.join(anki2, 'addons21', addon, '__init__.py')), `${addon} is there`);
+    assert.ok(!fs.existsSync(path.join(anki2, 'prefs21.db')), 'nothing of Anki\'s own is made: its first launch does that');
 });
