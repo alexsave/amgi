@@ -32,8 +32,10 @@
  * GET /notes/:id (b_note_read). 3 added a deck's language pair: the list's rows carry it
  * (b_deck_listed) and PUT /decks/:id/languages sets it (q_deck_languages, b_deck_languages).
  * 4 added a note's guid to q_note, so a bulk write sent again after a timeout adds nothing twice.
+ * 5 added each deck's note count to the list (b_deck_listed), so the deck list is one request, not one per deck,
+ * and POST /media/present (b_media_names), so a fill's plan asks after a page of clips at once, not one at a time.
  * Change it with any change to a b_* kind or to a request kind the bridge reads. */
-#define WIRE_BRIDGE_PROTOCOL 4u
+#define WIRE_BRIDGE_PROTOCOL 5u
 /* The prefix of every clip amgi names (amgi_media_name in server/amgi/web.c). The one owner: wire_py.c writes it into
  * the add-on's wire_schema.py, so no other file spells it. */
 #define AMGI_MEDIA_PREFIX "amgi-"
@@ -94,6 +96,7 @@ enum {
     WK_DECK_LANGUAGES_FOUND, /* POST /decks/:id/languages/detect: the pair found, stored or only guessed */
     WK_Q_FILL, /* POST /decks/:id/audio-plan and POST /notes/:id/audio-fill: which fields to read aloud into which */
     WK_FILL_PLAN, /* the answer to the plan */
+    WK_B_MEDIA_NAMES, /* the bridge's POST /media/present: the names asked about, and its answer, the ones in the media folder */
     WK_KINDS
 };
 /* The kind's name as the server's route table spells it ("decks", "q_note"); 0 past the last. */
@@ -192,7 +195,7 @@ typedef struct {
 } wire_b_status;
 typedef struct { wire_str error; } wire_b_error;
 typedef struct { int64_t id; wire_str name; } wire_b_deck; /* a deck renamed */
-typedef struct { int64_t id; wire_str name, known, learning; } wire_b_deck_listed; /* a deck in the list, with its pair ("" when none) */
+typedef struct { int64_t id; wire_str name, known, learning; int64_t notes; } wire_b_deck_listed; /* a deck in the list, with its pair ("" when none) and its note count (its subdecks' too) */
 typedef struct { wire_b_deck_listed *decks; uint32_t ndecks; } wire_b_decks;
 typedef struct { int64_t id; wire_str known, learning; } wire_b_deck_languages;
 typedef struct { uint32_t ord; wire_str name, question_format, answer_format; } wire_b_template;
@@ -215,6 +218,7 @@ typedef struct { int64_t note_id; uint32_t cards_removed; } wire_b_note_removed;
 typedef struct { int64_t id; wire_str name; uint32_t subdecks, cards, notes; } wire_b_deck_summary;
 typedef struct { int64_t id; wire_str name; uint32_t decks, cards, notes; } wire_b_deck_removed;
 typedef struct { uint8_t exists; } wire_b_media_exists;
+typedef struct { wire_strs names; } wire_b_media_names;
 typedef struct { uint8_t found; wire_str data; } wire_b_media_data;
 typedef struct { wire_str filename; } wire_b_media_added;
 typedef struct { wire_str filename, data; } wire_b_q_media;

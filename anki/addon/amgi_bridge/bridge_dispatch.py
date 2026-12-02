@@ -169,6 +169,10 @@ class AqtBridgeDispatcher:
         # undo-tracked notes/cards/decks tables.
         return self._run_read(lambda col: bridge_ops.has_media(col, filename))
 
+    def media_present(self, names: list) -> list:
+        # has_media for many names in one read: a fill's plan asks after a page of notes' clips at once.
+        return self._run_read(lambda col: bridge_ops.media_present(col, names))
+
     def create_deck(self, name: str) -> dict:
         if not name.strip():
             raise BridgeBadRequest("deck name must not be blank")

@@ -132,6 +132,7 @@ ROUTES: list[Route] = [
     ("GET", re.compile(r"^/decks/(?P<deck_id>\d+)$"), "deck_summary", None, "b_deck_summary"),
     ("DELETE", re.compile(r"^/decks/(?P<deck_id>\d+)$"), "remove_deck", None, "b_deck_removed"),
     ("POST", re.compile(r"^/media$"), "add_media", "b_q_media", "b_media_added"),
+    ("POST", re.compile(r"^/media/present$"), "media_present", "b_media_names", "b_media_names"),
     ("GET", re.compile(r"^/media/(?P<filename>[^/]+)/data$"), "read_media", None, "b_media_data"),
     ("GET", re.compile(r"^/media/(?P<filename>[^/]+)$"), "has_media", None, "b_media_exists"),
 ]
@@ -383,6 +384,9 @@ def make_handler_class(
 
         def _op_has_media(self, params: dict, query: dict, body: Optional[dict]) -> dict:
             return {"exists": dispatcher.has_media(_path_name(params["filename"]))}
+
+        def _op_media_present(self, params: dict, query: dict, body: Optional[dict]) -> dict:
+            return {"names": dispatcher.media_present(list((body or {}).get("names") or []))}
 
         def _op_rename_deck(self, params: dict, query: dict, body: Optional[dict]) -> dict:
             name = (body or {}).get("name") or ""

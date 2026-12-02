@@ -162,7 +162,8 @@ SCHEMA(s_b_status, wire_b_status,
 SCHEMA(s_b_deck, wire_b_deck, F(wire_b_deck, "id", WT_I64, id), F(wire_b_deck, "name", WT_STR, name));
 SCHEMA(s_b_deck_listed, wire_b_deck_listed,
     F(wire_b_deck_listed, "id", WT_I64, id), F(wire_b_deck_listed, "name", WT_STR, name),
-    F(wire_b_deck_listed, "known", WT_STR, known), F(wire_b_deck_listed, "learning", WT_STR, learning));
+    F(wire_b_deck_listed, "known", WT_STR, known), F(wire_b_deck_listed, "learning", WT_STR, learning),
+    F(wire_b_deck_listed, "notes", WT_I64, notes));
 SCHEMA(s_b_decks, wire_b_decks, LIST(wire_b_decks, "decks", decks, ndecks, s_b_deck_listed));
 SCHEMA(s_b_deck_languages, wire_b_deck_languages,
     F(wire_b_deck_languages, "id", WT_I64, id), F(wire_b_deck_languages, "known", WT_STR, known),
@@ -200,6 +201,7 @@ SCHEMA(s_b_deck_removed, wire_b_deck_removed,
     F(wire_b_deck_removed, "decks", WT_U32, decks), F(wire_b_deck_removed, "cards", WT_U32, cards),
     F(wire_b_deck_removed, "notes", WT_U32, notes));
 SCHEMA(s_b_media_exists, wire_b_media_exists, F(wire_b_media_exists, "exists", WT_BOOL, exists));
+SCHEMA(s_b_media_names, wire_b_media_names, F(wire_b_media_names, "names", WT_STRS, names));
 SCHEMA(s_b_media_data, wire_b_media_data,
     F(wire_b_media_data, "found", WT_BOOL, found), F(wire_b_media_data, "data", WT_BYTES, data));
 SCHEMA(s_b_media_added, wire_b_media_added, F(wire_b_media_added, "filename", WT_STR, filename));
@@ -238,6 +240,7 @@ static const struct { const char *name; const wire_schema *schema; } KINDS[WK_KI
     [WK_B_DECK_LANGUAGES] = {"b_deck_languages", &s_b_deck_languages},
     [WK_DECK_LANGUAGES_FOUND] = {"deck_languages_found", &s_deck_languages_found},
     [WK_Q_FILL] = {"q_fill", &s_q_fill}, [WK_FILL_PLAN] = {"fill_plan", &s_fill_plan},
+    [WK_B_MEDIA_NAMES] = {"b_media_names", &s_b_media_names},
 };
 const char *wire_kind_name(uint32_t kind) { return kind < WK_KINDS ? KINDS[kind].name : 0; }
 const wire_schema *wire_schema_of(uint32_t kind) { return kind < WK_KINDS ? KINDS[kind].schema : 0; }

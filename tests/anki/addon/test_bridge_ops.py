@@ -71,7 +71,34 @@ class ListDecksTests(BridgeOpsTestCase):
     def test_a_newly_created_deck_appears(self):
         did = self.col.decks.id("Korean")
         decks = bridge_ops.list_decks(self.col)
-        self.assertIn({"id": did, "name": "Korean", "known": "", "learning": ""}, decks)
+        self.assertIn({"id": did, "name": "Korean", "known": "", "learning": "", "notes": 0}, decks)
+
+    def test_each_deck_counts_its_notes_as_listing_them_does(self):
+        """A deck's count is list_notes_in_deck's total: its subdecks' notes too, a note once however many of
+        its cards the deck holds, and a deck whose name only starts like another's is not under it."""
+        top = self.col.decks.id("Top")
+        mid = self.col.decks.id("Top::Mid")
+        leaf = self.col.decks.id("Top::Mid::Leaf")
+        other = self.col.decks.id("Other")
+        toppings = self.col.decks.id("Toppings")
+        reversed_type = self.col.models.by_name("Basic (and reversed card)")
+        notes = []
+        for did, notetype in ((leaf, reversed_type), (leaf, None), (mid, None), (toppings, None), (other, None)):
+            note = self.col.new_note(notetype or self.col.models.by_name("Basic"))
+            note["Front"], note["Back"] = "front", "back"
+            self.col.add_note(note, did)
+            notes.append(note)
+        # The reversed note's second card moves to Other: under Top it is still one note.
+        second = [card for card in notes[0].cards() if card.ord == 1][0]
+        second.did = other
+        self.col.update_card(second)
+        by_id = {d["id"]: d["notes"] for d in bridge_ops.list_decks(self.col)}
+        self.assertEqual(
+            {did: by_id[did] for did in (top, mid, leaf, other, toppings)},
+            {top: 3, mid: 3, leaf: 2, other: 2, toppings: 1},
+        )
+        for did, count in by_id.items():
+            self.assertEqual(count, bridge_ops.list_notes_in_deck(self.col, did, limit=1)["total"], did)
 
     def test_a_deck_lists_the_pair_stored_in_it_and_the_others_have_none(self):
         did = self.col.decks.id("Korean")

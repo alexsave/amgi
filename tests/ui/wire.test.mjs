@@ -24,12 +24,13 @@ function refusesCutShort(bytes) {
 
 test('every kind in the schema is one the server can name', () => {
     assert.deepEqual(Object.keys(KIND).slice(0, 3), ['error', 'status', 'decks']);
-    assert.equal(Object.keys(KIND).length, 54);
+    assert.equal(Object.keys(KIND).length, 55);
     assert.equal(KIND.b_q_media, 44, 'the kinds that were there keep their numbers');
     assert.equal(KIND.progress, 45, 'a new one goes at the end');
     assert.deepEqual([KIND.note, KIND.b_note_read, KIND.q_deck_languages, KIND.deck_languages, KIND.b_deck_languages], [46, 47, 48, 49, 50]);
     assert.equal(KIND.deck_languages_found, 51, 'a new one goes at the end');
     assert.deepEqual([KIND.q_fill, KIND.fill_plan], [52, 53], 'a new one goes at the end');
+    assert.equal(KIND.b_media_names, 54, 'a new one goes at the end');
 });
 
 test('fill missing audio: the request (side and form by name, fields by index) and the plan, with note ids past 2^32', () => {

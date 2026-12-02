@@ -803,6 +803,70 @@ static size_t common_of(unsigned char *blob, const unsigned char *head, size_t n
     return n + strlen(json);
 }
 
+/* ---- every deck's note count from one list: what counting each deck alone answers ---- */
+static int64_t basic_id(arena *a, str path) {
+    col_notetype *nts;
+    size_t n;
+    col_err e;
+    if (col_list_notetypes(a, path, &nts, &n, &e)) return 0;
+    for (size_t i = 0; i < n; i++)
+        if (str_eq_c(nts[i].name, "Basic")) return nts[i].id;
+    return 0;
+}
+static void deck_counts(void) {
+    const char *schemas[] = {"11", "18"};
+    for (int si = 0; si < 2; si++) {
+        arena a = {0};
+        str path = fixture(&a, schemas[si], "counts");
+        col_err e = {0};
+        col_deck_made top, mid, leaf, other, toppings;
+        CHECK(col_create_deck(&a, path, S("Top"), &top, &e) == 0 && col_create_deck(&a, path, S("top::Mid"), &mid, &e) == 0 &&
+                  col_create_deck(&a, path, S("TOP::mid::Leaf"), &leaf, &e) == 0 && col_create_deck(&a, path, S("Other"), &other, &e) == 0 &&
+                  col_create_deck(&a, path, S("Toppings"), &toppings, &e) == 0,
+              "schema %s: decks for the counts", schemas[si]);
+        int64_t basic = basic_id(&a, path);
+        str fields[] = {S("counted"), S("x")};
+        int64_t into[] = {leaf.id, leaf.id, mid.id, toppings.id, other.id};
+        int added = 1;
+        for (int i = 0; i < 5; i++) {
+            col_new_note note = {(double)into[i], (double)basic, fields, 2, NULL, 0, 0, {0}, 0, 0, {0}};
+            col_added r;
+            added &= col_add_note(&a, path, &note, &r, &e) == 0;
+        }
+        CHECK(added, "schema %s: five notes", schemas[si]);
+        /* The first Leaf note gets a second card in Mid (under Top it is still one note) and a third in Other. */
+        char sql[1024];
+        for (int k = 0; k < 2; k++) {
+            snprintf(sql, sizeof sql,
+                     "INSERT INTO cards (id, nid, did, ord, mod, usn, type, queue, due, ivl, factor, reps, lapses, left, odue, odid, flags, data) "
+                     "SELECT id + 1000000 + %d, nid, %lld, ord + %d, mod, usn, type, queue, due, ivl, factor, reps, lapses, left, odue, odid, flags, data "
+                     "FROM cards WHERE nid = (SELECT min(nid) FROM cards WHERE did = %lld)",
+                     k + 1, (long long)(k ? other.id : mid.id), k + 1, (long long)leaf.id);
+            exec_sql(path.p, sql);
+        }
+        col_deck *d;
+        size_t nd;
+        CHECK(col_list_decks(&a, path, &d, &nd, &e) == 0 && nd >= 6, "schema %s: the list", schemas[si]);
+        int same = 1;
+        for (size_t i = 0; i < nd; i++) {
+            int64_t alone = -1;
+            col_count_notes(&a, path, (double)d[i].id, &alone, &e);
+            if (alone != d[i].notes) {
+                same = 0;
+                fprintf(stderr, "  %.*s: listed %lld, alone %lld\n", (int)d[i].name.n, d[i].name.p, (long long)d[i].notes, (long long)alone);
+            }
+        }
+        CHECK(same, "schema %s: each listed count is the deck's count alone", schemas[si]);
+        int64_t want[][2] = {{top.id, 3}, {mid.id, 3}, {leaf.id, 2}, {other.id, 2}, {toppings.id, 1}};
+        int right = 1;
+        for (int w = 0; w < 5; w++)
+            for (size_t i = 0; i < nd; i++)
+                if (d[i].id == want[w][0]) right &= d[i].notes == want[w][1];
+        CHECK(right, "schema %s: subdecks counted in their parents, a note once, a name prefix not a parent", schemas[si]);
+        ar_free(&a);
+    }
+}
+
 static void deck_languages(void) {
     arena a = {0};
     col_err e;
@@ -954,6 +1018,7 @@ int main(int argc, char **argv) {
     media_files();
     collection_safety();
     deck_languages();
+    deck_counts();
     char cmd[4200];
     snprintf(cmd, sizeof cmd, "rm -rf '%s'", scratch);
     if (system(cmd) != 0) fprintf(stderr, "could not remove %s\n", scratch);

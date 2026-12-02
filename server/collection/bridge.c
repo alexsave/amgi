@@ -289,7 +289,7 @@ static void decks_body(cx *c, void *arg) {
         const wire_b_deck_listed *w = &r.decks[i];
         /* the add-on says what the deck holds; two different known codes are a pair, anything else is none (decks.c's rule) */
         int pair = lang_pair_ok(w->known.p, w->known.len, w->learning.p, w->learning.len);
-        (*d->out)[i] = (col_deck){w->id, ws(c, w->name), pair ? ws(c, w->known) : S(""), pair ? ws(c, w->learning) : S("")};
+        (*d->out)[i] = (col_deck){w->id, ws(c, w->name), pair ? ws(c, w->known) : S(""), pair ? ws(c, w->learning) : S(""), w->notes};
     }
     *d->n = r.ndecks;
 }
@@ -512,6 +512,23 @@ int col_bridge_has_media(arena *a, const col_bridge *b, str name, int *out, col_
     media_args d = {b, name, out, NULL, NULL, NULL, 0, NULL};
     return run(a, has_media_body, &d, err);
 }
+typedef struct { const col_bridge *b; const str *names; size_t n; int *out; } present_args;
+static void present_body(cx *c, void *arg) {
+    present_args *d = arg;
+    wire_b_media_names q = {to_wss(c, d->names, d->n)}, r;
+    call k = {d->b, "POST", S("/media/present"), WK_B_MEDIA_NAMES, 1, WK_B_MEDIA_NAMES, &q, DEFAULT_TIMEOUT_MS, &r, 0};
+    fetch(c, &k);
+    for (size_t i = 0; i < d->n; i++) {
+        d->out[i] = 0;
+        for (uint32_t j = 0; j < r.names.n && !d->out[i]; j++)
+            d->out[i] = str_eq(d->names[i], (str){r.names.v[j].p, r.names.v[j].len});
+    }
+}
+int col_bridge_has_media_many(arena *a, const col_bridge *b, const str *names, size_t n, int *out, col_err *err) {
+    present_args d = {b, names, n, out};
+    for (size_t i = 0; i < n; i++) out[i] = 0;
+    return n ? run(a, present_body, &d, err) : 0;
+}
 static void read_media_body(cx *c, void *arg) {
     media_args *d = arg;
     str name = uri_component(c, d->name);
@@ -549,7 +566,7 @@ static void rename_body(cx *c, void *arg) {
     call k = {d->b, "PATCH", str_c(ar_fmt(c->a, "/decks/%.*s", (int)id.n, id.p)), WK_B_DECK, 1, WK_Q_DECK_NAME, &q,
               OPERATION_TIMEOUT_MS, &r, 0};
     fetch(c, &k);
-    *d->renamed = (col_deck){r.id, ws(c, r.name), S(""), S("")};
+    *d->renamed = (col_deck){.id = r.id, .name = ws(c, r.name)}; /* a rename answers the id and the name only */
 }
 int col_bridge_rename_deck(arena *a, const col_bridge *b, double deck, str name, col_deck *out, col_err *err) {
     deck_args d = {b, deck, name, out, NULL, NULL, NULL};

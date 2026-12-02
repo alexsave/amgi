@@ -52,7 +52,7 @@ function throughPython(messages) {
 const SAMPLES = {
     b_error: { error: 'this amgi add-on speaks bridge protocol 2: press Install into Anki again' },
     b_status: { profileOpen: true, profileName: '사용자 1', collectionOpen: true, schemaVersion: 18, ankiVersion: '25.09.2', qtVersion: '6.9' },
-    b_decks: { decks: [{ id: 1, name: 'Default' }, { id: 1794149693370, name: '한국어::일상 표현', known: 'en', learning: 'ko' }] },
+    b_decks: { decks: [{ id: 1, name: 'Default' }, { id: 1794149693370, name: '한국어::일상 표현', known: 'en', learning: 'ko', notes: 12 }] },
     b_deck_languages: { id: 1794149693370, known: 'en', learning: 'zh_cn' },
     b_notetypes: { notetypes: [{ id: 1794095498266, name: 'amgi Listening', kind: 'normal', sortFieldIndex: 2, fieldNames: ['Cue', 'CueAudio', ''],
       templates: [{ ord: 0, name: 'Listen', questionFormat: '{{CueAudio}}\n<script>"x"</script>', answerFormat: '' }] }] },
@@ -68,6 +68,7 @@ const SAMPLES = {
     b_deck_summary: { id: 9, name: 'Korean', subdecks: 1, cards: 6, notes: 4 },
     b_deck_removed: { id: 9, name: 'Korean', decks: 2, cards: 6, notes: 4 },
     b_media_exists: { exists: true },
+    b_media_names: { names: ['amgi-0123456789abcdef0123.wav', 'café.mp3', ''] },
     b_media_data: { found: true, data: Buffer.from([0, 1, 2, 255, 10, 34, 123, 0]) },
     b_media_added: { filename: 'amgi-1.wav' },
     b_q_media: { filename: 'clip.wav', data: Buffer.alloc(70000, 7) },
@@ -78,8 +79,8 @@ const SAMPLES = {
     q_note_update: { fields: ['x', 'y'], language: '' },
 };
 
-test('the bridge protocol is past the version before a note\'s guid (q_note), so an older add-on is refused, not guessed at', () => {
-    assert.equal(BRIDGE_PROTOCOL, 4, 'protocol 4 added a note\'s guid to q_note, which POST /notes and /notes/bulk read');
+test('the bridge protocol is past the version before each deck\'s note count (b_deck_listed), so an older add-on is refused, not guessed at', () => {
+    assert.equal(BRIDGE_PROTOCOL, 5, 'protocol 5 added each deck\'s note count to the list, which GET /decks reads');
     assert.ok('b_note_read' in KIND && 'b_deck_languages' in KIND);
 });
 
@@ -104,8 +105,8 @@ import bridge_wire
 out = bytearray()
 for kind, value in (
     ("b_deck", {"id": 1794163006799, "name": "한국어"}),
-    ("b_decks", {"decks": [{"id": 1, "name": "Default", "known": "", "learning": ""},
-                           {"id": 2 ** 40 + 1, "name": "한국어", "known": "en", "learning": "ko"}]}),
+    ("b_decks", {"decks": [{"id": 1, "name": "Default", "known": "", "learning": "", "notes": 0},
+                           {"id": 2 ** 40 + 1, "name": "한국어", "known": "en", "learning": "ko", "notes": 2 ** 33 + 7}]}),
     ("b_deck_languages", {"id": 2 ** 40 + 3, "known": "ko", "learning": "en"}),
     ("b_status", {"profileOpen": True, "profileName": None, "collectionOpen": False, "schemaVersion": None,
                   "ankiVersion": "25.09.2", "qtVersion": "6.9"}),
@@ -124,8 +125,8 @@ test('what the add-on writes from its own values, the server reads as those valu
     const bodies = [];
     for (let at = 0; at < out.length; at += 4 + out.readUInt32LE(at)) bodies.push(out.subarray(at + 4, at + 4 + out.readUInt32LE(at)));
     assert.deepEqual(decode('b_deck', bodies[0]), { id: 1794163006799, name: '한국어' });
-    assert.deepEqual(decode('b_decks', bodies[1]), { decks: [{ id: 1, name: 'Default', known: '', learning: '' },
-      { id: 2 ** 40 + 1, name: '한국어', known: 'en', learning: 'ko' }] });
+    assert.deepEqual(decode('b_decks', bodies[1]), { decks: [{ id: 1, name: 'Default', known: '', learning: '', notes: 0 },
+      { id: 2 ** 40 + 1, name: '한국어', known: 'en', learning: 'ko', notes: 2 ** 33 + 7 }] });
     assert.deepEqual(decode('b_deck_languages', bodies[2]), { id: 2 ** 40 + 3, known: 'ko', learning: 'en' });
     assert.deepEqual(decode('b_status', bodies[3]),
       { profileOpen: true, profileName: '', collectionOpen: false, ankiVersion: '25.09.2', qtVersion: '6.9' }, 'None is "" or absent');

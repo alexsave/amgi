@@ -76,7 +76,6 @@ typedef struct {
 } amgi_ops;
 int ops_is_direct(const amgi_ops *o);
 int ops_list_decks(arena *a, const amgi_ops *o, col_deck **out, size_t *n, col_err *e);
-int ops_count_notes(arena *a, const amgi_ops *o, double deck, int64_t *out, col_err *e);
 int ops_list_notetypes(arena *a, const amgi_ops *o, col_notetype **out, size_t *n, col_err *e);
 int ops_list_notes(arena *a, const amgi_ops *o, double deck, double offset, double limit, col_page *out, col_err *e);
 int ops_field_values(arena *a, const amgi_ops *o, double deck, double nt, double field, str **out, size_t *n, col_err *e);
@@ -103,6 +102,7 @@ int ops_update_note(arena *a, const amgi_ops *o, double note, const str *fields,
 int ops_get_note(arena *a, const amgi_ops *o, double note, col_note *out, col_err *e);
 int ops_remove_note(arena *a, const amgi_ops *o, double note, int64_t *note_id, col_err *e);
 int ops_has_media(arena *a, const amgi_ops *o, str name, int *out, col_err *e);
+int ops_has_media_many(arena *a, const amgi_ops *o, const str *names, size_t n, int *out, col_err *e);
 int ops_read_media(arena *a, const amgi_ops *o, str name, int *found, str *bytes, col_err *e);
 int ops_add_media(arena *a, const amgi_ops *o, str name, const void *data, size_t len, str *stored, col_err *e);
 
