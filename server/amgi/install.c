@@ -412,16 +412,37 @@ static int install_notetype_why(arena *a, const amgi_ops *o, str root, col_notet
     return made.created || str_eq_c(made.reason, "exists");
 }
 
+/* The folder comes from the request (the setting's override), so install acts only on one Anki has
+ * made: Anki writes prefs21.db there the first time it opens, and nothing else does. */
+static int anki_folder(arena *a, str base) {
+    struct stat sb;
+    return stat(str_z(a, path_join(a, base, S("prefs21.db"))), &sb) == 0 && S_ISREG(sb.st_mode);
+}
+
+/* An amgi add-on folder is pruned of what this build does not ship, so it must be amgi's own: not
+ * there yet, or a real folder. A link points somewhere else, whose files are not amgi's to remove. */
+static int own_folder(arena *a, str dir) {
+    struct stat sb;
+    return lstat(str_z(a, dir), &sb) != 0 ? errno == ENOENT : S_ISDIR(sb.st_mode);
+}
+
 void amgi_install_post(arena *a, const amgi_settings *s, str body_override, cb_http_res *res) {
     str root = amgi_root(a);
     str trimmed = js_trim(body_override);
     str base = amgi_base_dir(a, trimmed.n ? trimmed : s->base_dir_override);
     if (!source_available(a, root)) return amgi_send_message(a, res, 409, S(NO_SOURCE_MESSAGE));
-    if (!exists(a, base))
+    if (!anki_folder(a, base))
         return amgi_send_message(
             a, res, 409, str_c(ar_fmt(a, "No Anki data folder at %.*s. Install Anki and open it once, then try again.", (int)base.n, base.p)));
     fsx f = {a, {0}};
     str addons = path_join(a, base, S("addons21"));
+    for (size_t i = 0; i < N(ADDONS); i++) {
+        str target = path_join(a, addons, str_c(ADDONS[i]));
+        if (!own_folder(a, target))
+            return amgi_send_message(a, res, 409,
+                                     str_c(ar_fmt(a, "%.*s is a link or a file, not a folder of amgi's own; remove it, then try again.",
+                                                  (int)target.n, target.p)));
+    }
     mkdir_p(&f, addons);
     for (size_t i = 0; i < N(ADDONS) && !f.error.p; i++) {
         str target = path_join(a, addons, str_c(ADDONS[i]));

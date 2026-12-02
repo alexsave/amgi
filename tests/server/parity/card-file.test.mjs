@@ -71,6 +71,7 @@ async function rig(extraEnv = {}) {
     const env = sandboxEnv({ AMGI_STATE_DIR: state, GEMINI_API_KEY: 'test-key', GEMINI_API_BASE: fake.baseUrl, ...extraEnv });
     const profile = path.join(env.HOME, 'Library', 'Application Support', 'Anki2', 'User 1');
     fs.cpSync(FIXTURE, profile, { recursive: true });
+    fs.writeFileSync(path.join(path.dirname(profile), 'prefs21.db'), ''); // as Anki's first open leaves it: install acts only on such a folder
     const up = await amgi(env, ['up', '--port', '0']);
     assert.equal(up.code, 0, up.stderr);
     stops.push(async () => {

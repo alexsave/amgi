@@ -9,6 +9,7 @@ dir="$(cd "$root" && mkdir -p "${1:-.e2e/fixture}" && cd "${1:-.e2e/fixture}" &&
 cd "$root"
 . "$here/sandbox-home.sh"
 node .claude/skills/e2e-ui/scripts/fixture.js "$dir" > /dev/null
+: > "$dir/prefs21.db" # as Anki's first open leaves it: install acts only on such a folder
 node tests/e2e/ui/fixture-install.mjs "$dir"
 env "HOME=$(fresh_home)" "$ANKI_PYTHON_BIN" "$here/fixture-extra.py" "$dir/collection.anki2"
 echo "$dir/collection.anki2"

@@ -48,6 +48,7 @@ async function rig(script = e2eScript()) {
     const base = path.join(top, 'Anki2');
     fs.cpSync(FIXTURE, path.join(base, 'User 1'), { recursive: true });
     fs.mkdirSync(path.join(base, 'addons21'), { recursive: true });
+    fs.writeFileSync(path.join(base, 'prefs21.db'), ''); // as Anki's first open leaves it: install acts only on such a folder
     const collection = path.join(base, 'User 1', 'collection.anki2');
     const headers = {
         'x-amgi-base-dir': encodeURIComponent(base),
@@ -350,6 +351,7 @@ test('without a key nothing is generated, and the plan still answers', async () 
     const base = path.join(top, 'Anki2');
     fs.cpSync(FIXTURE, path.join(base, 'User 1'), { recursive: true });
     fs.mkdirSync(path.join(base, 'addons21'), { recursive: true });
+    fs.writeFileSync(path.join(base, 'prefs21.db'), ''); // as Anki's first open leaves it: install acts only on such a folder
     const headers = {
         'x-amgi-base-dir': encodeURIComponent(base),
         'x-amgi-collection': encodeURIComponent(path.join(base, 'User 1', 'collection.anki2')),
@@ -448,6 +450,7 @@ test('amgi audio fill: the Listening notes, then another note type\'s fields, id
     const env = sandboxEnv({ AMGI_STATE_DIR: state, GEMINI_API_KEY: 'test-key', GEMINI_API_BASE: fake.baseUrl });
     const profile = path.join(env.HOME, 'Library', 'Application Support', 'Anki2', 'User 1');
     fs.cpSync(FIXTURE, profile, { recursive: true });
+    fs.writeFileSync(path.join(path.dirname(profile), 'prefs21.db'), ''); // as Anki's first open leaves it: install acts only on such a folder
     const up = await amgi(env, ['up', '--port', '0']);
     assert.equal(up.code, 0, up.stderr);
     stops.push(async () => { await amgi(env, ['down']); });
@@ -563,6 +566,7 @@ test('amgi audio fill waits as the server asks, goes on past a note that failed,
     const env = sandboxEnv({ AMGI_STATE_DIR: state });
     const profile = path.join(env.HOME, 'Library', 'Application Support', 'Anki2', 'User 1');
     fs.cpSync(FIXTURE, profile, { recursive: true });
+    fs.writeFileSync(path.join(path.dirname(profile), 'prefs21.db'), ''); // as Anki's first open leaves it: install acts only on such a folder
     const up = await amgi(env, ['up', '--port', '0']);
     assert.equal(up.code, 0, up.stderr);
     stops.push(async () => { await amgi(env, ['down']); });
