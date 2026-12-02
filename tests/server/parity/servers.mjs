@@ -53,7 +53,7 @@ function stop(child) {
 export async function startServer({ key = 'offline-dummy', base = 'http://127.0.0.1:9' } = {}) {
     const env = sandboxEnv({ CBASE_LISTEN: '127.0.0.1:0', GEMINI_API_KEY: key, GEMINI_API_BASE: base || undefined });
     const s = await startAndRead(SERVER, ['serve'], env, LISTENING, 'the amgi server');
-    return { url: `http://${s.match}`, stop: s.stop, pid: s.child.pid };
+    return { url: `http://${s.match}`, stop: s.stop, pid: s.child.pid, home: env.HOME };
 }
 
 /** The tests' fake Gemini (tests/helpers/fake-gemini.js), standalone, on its own free port. */

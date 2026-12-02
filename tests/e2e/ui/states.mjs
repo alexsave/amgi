@@ -12,6 +12,7 @@
 // Needs ANKI_PYTHON_BIN and ANKI_FIXTURE_APKG (the e2e-ui skill).
 //   node tests/e2e/ui/states.mjs <base url> <name> <work dir> [out dir]
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { sandboxEnv } from '../../repo/sandbox-home.cjs';
 import { execFileSync } from 'node:child_process';
@@ -68,7 +69,7 @@ async function goto(b, url) {
 async function open(settings) {
     const b = await launchChrome();
     await b.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 2, mobile: false });
-    await seed(b, base, { baseDir: settings.base, collection: settings.collection || '', ...settings.bridge });
+    await seed(b, base, { baseDir: settings.base, collection: settings.collection || '', defaultFolder: settings.defaultFolder, ...settings.bridge });
     return b;
 }
 const shot = shotter(out, name);
@@ -152,10 +153,28 @@ try {
     b = await open({ base: path.join(work, 'state-nowhere') });
     fs.rmSync(path.join(work, 'state-nowhere'), { recursive: true, force: true });
     await goto(b, `${base}/decks`);
-    check(await until(b, `/No Anki data folder on this machine/.test(document.querySelector('.first-run-error')?.textContent || '')`, 150), 'no folder: the setup screen says so');
+    check(await until(b, `/No Anki data folder there/.test(document.querySelector('.first-run-error')?.textContent || '')`, 150), 'no folder: the setup screen says so');
     check(await b.evaluate(`document.querySelector('.first-run-cta').disabled`), 'no folder: Install is off');
     await sleep(300);
     await shot(b, '44-no-folder');
+    await b.close();
+    b = null;
+
+    // 5b. Anki has never run: no folder named in the settings, and none at the default place (this server's HOME is
+    // a fresh one of e2e.sh's, so its default Anki2 is not there). Install is on, and writes the add-ons there.
+    b = await open({ base: '', defaultFolder: true });
+    await goto(b, `${base}/decks`);
+    check(await until(b, `/Anki has not run here yet/.test(${steps})`, 150), 'before Anki: the setup screen says Anki has not run yet');
+    const shown = await b.evaluate(`document.querySelector('.first-run-path code')?.textContent || ''`);
+    if (!shown || shown.startsWith(os.homedir())) throw new Error(`before Anki: the server's default folder is ${shown || 'not shown'}, not a fresh HOME's: refusing to install`);
+    check(await b.evaluate(`!document.querySelector('.first-run-cta').disabled && !document.querySelector('.first-run-error')`),
+      'before Anki: Install is on, and nothing is shown as an error');
+    await sleep(300);
+    await shot(b, '45-before-anki');
+    await b.evaluate(`document.querySelector('.first-run-cta').click()`);
+    check(await until(b, `document.querySelector('.first-run-cta')?.textContent === 'Install again'`, 150), 'before Anki: Install writes the add-ons');
+    await sleep(300);
+    await shot(b, '46-before-anki-installed');
     await b.close();
     b = null;
 

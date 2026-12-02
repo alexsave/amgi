@@ -412,8 +412,10 @@ static int install_notetype_why(arena *a, const amgi_ops *o, str root, col_notet
     return made.created || str_eq_c(made.reason, "exists");
 }
 
-/* The folder comes from the request (the setting's override), so install acts only on one Anki has
- * made: Anki writes prefs21.db there the first time it opens, and nothing else does. */
+/* Whether base is a folder Anki has made: Anki writes prefs21.db there the first time it opens, and
+ * nothing else does. A folder the request names (the setting's override) must be one; the default folder,
+ * which col_default_base_dir works out and no request can move, is installed into before Anki has ever
+ * run (Anki's first launch keeps a pre-made Anki2 and loads its addons21). */
 static int anki_folder(arena *a, str base) {
     struct stat sb;
     return stat(str_z(a, path_join(a, base, S("prefs21.db"))), &sb) == 0 && S_ISREG(sb.st_mode);
@@ -429,9 +431,10 @@ static int own_folder(arena *a, str dir) {
 void amgi_install_post(arena *a, const amgi_settings *s, str body_override, cb_http_res *res) {
     str root = amgi_root(a);
     str trimmed = js_trim(body_override);
-    str base = amgi_base_dir(a, trimmed.n ? trimmed : s->base_dir_override);
+    str override = trimmed.n ? trimmed : s->base_dir_override;
+    str base = amgi_base_dir(a, override);
     if (!source_available(a, root)) return amgi_send_message(a, res, 409, S(NO_SOURCE_MESSAGE));
-    if (!anki_folder(a, base))
+    if (override.n && !anki_folder(a, base))
         return amgi_send_message(
             a, res, 409, str_c(ar_fmt(a, "No Anki data folder at %.*s. Install Anki and open it once, then try again.", (int)base.n, base.p)));
     fsx f = {a, {0}};

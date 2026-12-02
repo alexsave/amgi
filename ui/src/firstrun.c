@@ -50,7 +50,13 @@ ON_RENDER(draw) {
     cd_region_hide(&view);
     if (!cd_region_show(&view, 1)) return;
     const profile *pr = picked();
-    int needs_choice = nprofiles > 1 && !pr, no_anki = !scan_loading && base_exists == 0;
+    /* Anki has not run yet at the default folder (none named in the settings, no profile there, the folder there or not, as
+     * an install before Anki makes it): Install is on all the same, as Anki's first launch keeps the folder and loads its
+     * add-ons. A folder the settings name must be one Anki has made (the server refuses another), so there is nothing to
+     * press until it is there. */
+    int named = settings[S_BASE_DIR].len != 0;
+    int needs_choice = nprofiles > 1 && !pr, no_anki = named && !scan_loading && base_exists == 0;
+    int before_anki = !named && !scan_loading && !scan_error.len && nprofiles == 0;
     cd_at(view.parent, 0);
     el("div", "first-run");
     el_text("h2", "first-run-title", "Set amgi up in your Anki");
@@ -75,8 +81,7 @@ ON_RENDER(draw) {
         cd_close();
     }
     if (no_anki)
-        el_text("p", "first-run-error",
-                "No Anki data folder on this machine. Install Anki from apps.ankiweb.net and open it once, then reload.");
+        el_text("p", "first-run-error", "No Anki data folder there. Open Anki once with this folder, then reload.");
     if (scan_error.len) {
         el("p", "first-run-error");
         tmp_text(scan_error.p, scan_error.len);
@@ -112,6 +117,9 @@ ON_RENDER(draw) {
         n = cat(s, n, "”", zlen("”"));
         if (nprofiles == 1) n = cat(s, n, ", picked for you", 16);
         step("first-run-step done", "✓", s, n);
+    } else if (before_anki) {
+        const char *t1 = "Anki has not run here yet (get it at apps.ankiweb.net)";
+        step("first-run-step next", "1", t1, zlen(t1));
     } else {
         step("first-run-step next", "1", "Could not find an Anki profile", zlen("Could not find an Anki profile"));
     }
@@ -121,6 +129,7 @@ ON_RENDER(draw) {
     step(install_done ? "first-run-step done" : install_running ? "first-run-step now" : "first-run-step next",
          install_done ? "✓" : "2", t2, zlen(t2));
     const char *t3 = install_done && !needs_restart ? "The card type is already in your collection - add cards now"
+                     : before_anki ? "Open Anki: it loads amgi on its first start"
                                                     : "Restart Anki, and amgi notices by itself";
     step(install_done ? "first-run-step now" : "first-run-step next", "3", t3, zlen(t3));
     cd_close();

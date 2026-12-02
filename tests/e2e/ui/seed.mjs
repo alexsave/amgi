@@ -3,9 +3,11 @@
 // page sends with every request (ui/src/settings.c), each value percent-encoded.
 //
 // It is written from /__seed__, a 404 on the app's origin, so no page of the app runs before the
-// settings are there. The Anki folder is never left empty: empty means the user's real Anki folder.
-export async function seed(b, at, { baseDir, collection = '', profile = '', bridgeUrl = 'http://127.0.0.1:8798', bridgeToken = '' }) {
-    if (!baseDir) throw new Error('seed: no Anki folder (an empty one would be the real Anki folder)');
+// settings are there. The Anki folder is left empty only when the caller says so (defaultFolder): empty
+// means the server's default Anki folder, which is the user's real one unless the server runs in a fresh
+// HOME, as e2e.sh's do; such a drive checks the folder the page shows before it writes anything.
+export async function seed(b, at, { baseDir, collection = '', profile = '', bridgeUrl = 'http://127.0.0.1:8798', bridgeToken = '', defaultFolder = false }) {
+    if (!baseDir && !defaultFolder) throw new Error('seed: no Anki folder (an empty one would be the real Anki folder)');
     await b.send('Page.navigate', { url: `${at}/__seed__` });
     for (let i = 0; i < 100 && (await b.evaluate('document.readyState')) !== 'complete'; i++) {
         await new Promise((resolve) => setTimeout(resolve, 100));
