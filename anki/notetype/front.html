@@ -15,16 +15,19 @@
     <p class="amgi-status" data-amgi-status role="status" aria-live="polite">
         <span class="amgi-status-icon" data-amgi-status-icon aria-hidden="true"></span>
         <span class="amgi-status-lines">
-            <!-- Only ever shown while the mic is genuinely open (see anki-loop.js's
-                 AMGI_STATUS and _amgi-loop.css's .amgi-status-recording) - starts
-                 hidden so there is no flash of it before the loop's first render. -->
-            <span class="amgi-status-recording" data-amgi-status-recording hidden>
-                <span class="amgi-status-dot" aria-hidden="true"></span>
-                <span data-amgi-status-recording-text></span>
-            </span>
-            <span data-amgi-status-text>Listen</span>
+            <span class="amgi-status-text" data-amgi-status-text>Listen</span>
+            <!-- "Stop talking when you're done" while the microphone is open
+                 (see anki-loop.js's AMGI_STATUS); hidden until then. -->
+            <span class="amgi-status-hint" data-amgi-status-hint hidden></span>
         </span>
     </p>
+
+    <!-- The language to answer in, which the status line names in that
+         language (anki-loop.js's languageName). A language is not the answer,
+         so it is safe on this side. It is inside the cue audio's section so a
+         note with no cue audio still renders this front empty, and Anki makes
+         no forward card for it, as before the language was named here. -->
+    <span hidden data-amgi-back-language>{{#CueAudio}}{{text:Language}}{{/CueAudio}}</span>
 
     <!-- Anki plays a sound tag through its own player, which gives a template
          no way to know when playback ended. The field holds an ordinary HTML
@@ -42,8 +45,10 @@
         <button type="button" class="amgi-btn amgi-btn-quiet tappable" data-amgi-action="replay-cue" hidden>
             Hear it again
         </button>
-        <button type="button" class="amgi-btn tappable" data-amgi-action="reveal" aria-keyshortcuts="Space Enter">
-            <span data-amgi-reveal-label>Skip</span> <kbd aria-hidden="true">space</kbd>
+        <!-- Hidden while the cue plays (space still skips it), then "Done
+             speaking", or "Show answer" with no microphone. -->
+        <button type="button" class="amgi-btn tappable" data-amgi-action="reveal" aria-keyshortcuts="Space Enter" hidden>
+            <span data-amgi-reveal-label>Done speaking</span> <kbd aria-hidden="true">space</kbd>
         </button>
     </div>
 

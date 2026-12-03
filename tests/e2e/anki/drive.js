@@ -31,16 +31,51 @@ const CARDS = [
         CueAudio: '<audio src="prompt-1.wav"></audio>',
         Target: '가게는 여섯 시에 문을 닫아요',
         TargetAudio: '<audio src="native-1.wav"></audio>',
+        Language: 'ko',
         Notes: '',
     },
     {
         Cue: 'see you tomorrow',
         CueAudio: '<audio src="prompt-2.wav"></audio>',
-        Target: '내일 봐요',
+        Target: '明天见',
         TargetAudio: '<audio src="native-2.wav"></audio>',
+        // amgi's own code for Mandarin, which is not a BCP-47 tag as written.
+        Language: 'zh_cn',
         Notes: '',
     },
 ];
+
+// What the status line says in each phase, and the language it names: the
+// answer side's, in its own name (anki-loop.js's AMGI_STATUS and languageName).
+const SAYS = {
+    prompt: (name) => (name ? `Listen to the phrase, then say it in ${name}` : 'Listen to the phrase, then say it'),
+    listening: (name) => (name ? `Speak the translation in ${name}` : 'Speak the translation'),
+    waiting: (name) => (name ? `Say it in ${name}, then press space.` : 'Say it, then press space.'),
+};
+
+/** The front's status line as the learner sees it, and the bits of it the design fixes. */
+async function statusLine(page) {
+    return page.evaluate(() => {
+        const text = document.querySelector('[data-amgi-status-text]');
+        const hint = document.querySelector('[data-amgi-status-hint]');
+        const icon = document.querySelector('[data-amgi-status-icon]');
+        // The answer side has no status line at all.
+        if (!text) return { absent: true, badge: false, hint: null, buttons: [] };
+        const name = text.querySelector('.amgi-language-name');
+        const buttons = [...document.querySelectorAll('.amgi-actions button')].filter((b) => !b.hidden);
+        const iconStyle = getComputedStyle(icon);
+        return {
+            text: text.textContent,
+            nameLang: name ? name.getAttribute('lang') : null,
+            hint: hint && !hint.hidden ? hint.textContent : null,
+            hintColor: hint ? getComputedStyle(hint).color : null,
+            textColor: getComputedStyle(text).color,
+            hasIcon: !!icon.firstElementChild && iconStyle.display !== 'none',
+            badge: iconStyle.backgroundColor === 'rgb(229, 72, 77)',
+            buttons: buttons.map((b) => b.textContent.replace(/\s+/g, ' ').trim()),
+        };
+    });
+}
 
 // --- a media folder, the way Anki serves one -------------------------------
 
@@ -201,41 +236,28 @@ async function startReview(page, port, direction = 'forward') {
 }
 
 /**
- * What .amgi-status is for role="status"/aria-live="polite"): its own
+ * What .amgi-status is for (role="status"/aria-live="polite"): its own
  * subtree mutating is what makes assistive tech (re)announce it, and the
- * recording callout leaning on that - rather than a second live region of
+ * "stop talking" hint leaning on that - rather than a second live region of
  * its own - only actually reaches a screen reader if toggling it really is
  * such a mutation. Rather than trust that, this attaches a MutationObserver
  * scoped to .amgi-status and records every mutation whose target sits inside
- * the recording callout, the same signal a screen reader's own accessibility
- * tree listener reacts to.
+ * the hint, the same signal a screen reader's own accessibility tree
+ * listener reacts to.
  */
-async function watchRecordingAnnouncements(page) {
+async function watchHintAnnouncements(page) {
     await page.evaluate(() => {
-        window.__amgiRecordingMutations = [];
+        window.__amgiHintMutations = [];
         const region = document.querySelector('[data-amgi-status]');
         const observer = new MutationObserver((records) => {
             for (const record of records) {
                 const node = record.target.nodeType === 1 ? record.target : record.target.parentElement;
-                if (node && node.closest('[data-amgi-status-recording]')) {
-                    window.__amgiRecordingMutations.push({ type: record.type, attributeName: record.attributeName || null });
+                if (node && node.closest('[data-amgi-status-hint]')) {
+                    window.__amgiHintMutations.push({ type: record.type, attributeName: record.attributeName || null });
                 }
             }
         });
         observer.observe(region, { subtree: true, childList: true, attributes: true, characterData: true });
-    });
-}
-
-async function recordingIndicator(page) {
-    return page.evaluate(() => {
-        const el = document.querySelector('[data-amgi-status-recording]');
-        const dot = document.querySelector('.amgi-status-dot');
-        return {
-            present: !!el,
-            visible: !!el && !el.hidden,
-            text: el ? el.textContent.trim() : '',
-            hasDot: !!dot,
-        };
     });
 }
 
@@ -264,22 +286,24 @@ async function withMicrophone(browser, port, logs) {
         await page.evaluate(() => !!document.querySelector('[data-amgi-visualizer]'))
     );
 
-    // Told before the mic opens, not after: the owner's fix for a first-time
-    // learner's real question ("is my mic about to turn on?"). The clip
-    // actually playing at this phase is CueAudio, the gloss/translation clip
-    // (see anki/README.md's field table), so "the translation" is accurate
-    // here - and the recording callout must not exist yet, since the mic isn't
-    // open yet either.
+    // Told before the mic opens what to do once it does, and in which
+    // language: the note's Language field (ko), named in itself.
     await waitFor(page, () => window.phaseIs('prompt'), { label: 'the prompt phase' });
-    const duringPrompt = await recordingIndicator(page);
+    const duringPrompt = await statusLine(page);
     check(
-        'the prompt-phase status tells the learner the mic is coming, before it opens',
-        await page.evaluate(() => document.querySelector('[data-amgi-status-text]').textContent.includes('translation')),
-        await page.evaluate(() => document.querySelector('[data-amgi-status-text]').textContent)
+        'while the cue plays, the card says to listen and then answer in the answer side\'s language',
+        duringPrompt.text === SAYS.prompt('한국어'),
+        duringPrompt.text
     );
-    check('no recording is claimed before the microphone actually opens', !duringPrompt.visible, JSON.stringify(duringPrompt));
+    check('the language is named in a span of its own valid lang', duringPrompt.nameLang === 'ko', String(duringPrompt.nameLang));
+    check('no button is offered while the cue plays', duringPrompt.buttons.length === 0, JSON.stringify(duringPrompt.buttons));
+    check(
+        'no recording is claimed before the microphone actually opens',
+        !duringPrompt.badge && duringPrompt.hint === null,
+        JSON.stringify(duringPrompt)
+    );
 
-    await watchRecordingAnnouncements(page);
+    await watchHintAnnouncements(page);
 
     await waitFor(page, () => window.phaseIs('listening'), { label: 'the microphone to open' });
     const openedAt = Date.now();
@@ -294,29 +318,39 @@ async function withMicrophone(browser, port, logs) {
         JSON.stringify(asked)
     );
 
-    // The callout is honest by construction (reviewLoop.mjs's listen() only
+    // The badge is honest by construction (reviewLoop.mjs's listen() only
     // ever runs after openMic() has resolved with a live stream), not just by
     // convention - see anki-loop.js's AMGI_STATUS. This is what proves it
     // actually renders that way, and that a screen reader would actually hear
-    // about it (see watchRecordingAnnouncements above), not just that the DOM
-    // node exists.
-    const whileListening = await recordingIndicator(page);
-    check('a red-dot recording indicator appears the instant the mic is live', whileListening.visible, JSON.stringify(whileListening));
-    check('it has an actual dot element, not just coloured text', whileListening.hasDot);
+    // the hint (see watchHintAnnouncements above), not just that the DOM node
+    // exists.
+    const whileListening = await statusLine(page);
+    check('the red microphone badge appears the instant the mic is live', whileListening.badge, JSON.stringify(whileListening));
     check(
-        'it says so in words too, in the owner\'s own wording',
-        whileListening.text === 'Now recording your voice.',
+        'the headline says to speak the translation in the answer side\'s language',
+        whileListening.text === SAYS.listening('한국어') && whileListening.nameLang === 'ko',
         whileListening.text
     );
     check(
-        'the existing "stop talking" guidance is still there alongside it',
-        await page.evaluate(() => /stop talking/i.test(document.querySelector('[data-amgi-status-text]').textContent))
+        'under it, "Stop talking when you\'re done"',
+        whileListening.hint === "Stop talking when you're done",
+        String(whileListening.hint)
     );
-    const announcedWhileOpening = await page.evaluate(() => window.__amgiRecordingMutations.length);
     check(
-        'the callout appearing is a real mutation inside the aria-live status region, not a silent one',
+        'the hint is in the ordinary text colour, not red',
+        whileListening.hintColor === whileListening.textColor,
+        `${whileListening.hintColor} against ${whileListening.textColor}`
+    );
+    check(
+        'the buttons are "Hear it again" and "Done speaking"',
+        whileListening.buttons.join(' | ') === 'Hear it again | Done speaking space',
+        JSON.stringify(whileListening.buttons)
+    );
+    const announcedWhileOpening = await page.evaluate(() => window.__amgiHintMutations.length);
+    check(
+        'the hint appearing is a real mutation inside the aria-live status region, not a silent one',
         announcedWhileOpening > 0,
-        `${announcedWhileOpening} mutations touched the recording callout`
+        `${announcedWhileOpening} mutations touched the hint`
     );
 
     // The canvas keeps its browser-default backing size (300x150) until
@@ -370,11 +404,15 @@ async function withMicrophone(browser, port, logs) {
     // actually stopped the tracks (see anki-loop.js's stopMicrophone), and
     // ui.phase('answer') hides the callout in that same synchronous step,
     // before the back side even renders.
-    const afterListening = await recordingIndicator(page);
-    check('the recording indicator is gone once the turn ends', !afterListening.visible, JSON.stringify(afterListening));
-    const announcedByAnswer = await page.evaluate(() => window.__amgiRecordingMutations.length);
+    const afterListening = await statusLine(page);
     check(
-        'the callout disappearing is also a real mutation inside the live region, not left stale',
+        'the badge and the hint are gone once the turn ends',
+        !afterListening.badge && afterListening.hint === null,
+        JSON.stringify(afterListening)
+    );
+    const announcedByAnswer = await page.evaluate(() => window.__amgiHintMutations.length);
+    check(
+        'the hint disappearing is also a real mutation inside the live region, not left stale',
         announcedByAnswer > announcedWhileOpening,
         `${announcedWhileOpening} -> ${announcedByAnswer}`
     );
@@ -387,6 +425,10 @@ async function withMicrophone(browser, port, logs) {
     check('the reveal went through pycmd("ans")', revealed.commands[0] === 'ans', JSON.stringify(revealed.commands));
     check('the back side rendered', revealed.renders.join(',') === 'front,back', revealed.renders.join(','));
     check('the answer text is on the page now', revealed.text.includes(CARDS[0].Target));
+    check(
+        'the Target phrase carries the note\'s language as its lang',
+        await page.evaluate(() => document.querySelector('.amgi-text-target').getAttribute('lang')) === 'ko'
+    );
 
     await waitFor(
         page,
@@ -467,14 +509,28 @@ async function withMicrophone(browser, port, logs) {
         await page.evaluate(() => JSON.stringify(window.harness.commands.map((c) => c.command)))
     );
 
-    // Second card, graded Again this time. Waiting on the render count rather
-    // than on the phase: the card just graded still reads "answer" until its
-    // markup is replaced.
+    // Second card, a Mandarin note, graded Again this time. Its Language
+    // field holds amgi's own code, zh_cn, which is not a tag as written.
+    await waitFor(page, () => window.harness.renders.length === 3 && window.phaseIs('prompt'), {
+        label: 'the second card\'s cue',
+    });
+    const secondPrompt = await statusLine(page);
+    check(
+        'amgi\'s zh_cn is named 中文, from lang.c\'s table, with lang zh-CN',
+        secondPrompt.text === SAYS.prompt('中文') && secondPrompt.nameLang === 'zh-CN',
+        `${secondPrompt.text} (lang ${secondPrompt.nameLang})`
+    );
+    // Waiting on the render count rather than on the phase: the card just
+    // graded still reads "answer" until its markup is replaced.
     await waitFor(page, () => window.harness.renders.length === 4, {
         timeout: 20000,
         label: 'the second card to reveal',
     });
     await waitFor(page, () => window.phaseIs('answer'), { timeout: 20000, label: 'the second answer' });
+    check(
+        'and its Target phrase gets lang="zh-CN", not the raw zh_cn',
+        await page.evaluate(() => document.querySelector('.amgi-text-target').getAttribute('lang')) === 'zh-CN'
+    );
     await page.evaluate(() => window.pycmd('ease1'));
     await waitFor(page, () => !!document.getElementById('congrats'), { label: 'the session to finish' });
     check(
@@ -510,13 +566,16 @@ async function withoutMicrophone(browser, port, logs) {
     }));
     check('the card does not reveal itself without a microphone', waiting.commands === 0);
     check('the answer text is still nowhere in the DOM', !waiting.text.includes(CARDS[0].Target));
-    check('the learner is told what to do', waiting.noteShown && /space/i.test(waiting.note), waiting.note);
+    check('the status line is the only instruction: no note under it', !waiting.noteShown && waiting.note.trim() === '', waiting.note);
     // Honesty in the other direction: no microphone, no claim of one.
-    const noMicIndicator = await recordingIndicator(page);
+    const noMic = await statusLine(page);
+    check('the badge never claims a microphone that was never opened', !noMic.badge && noMic.hint === null, JSON.stringify(noMic));
+    check('the line says to answer out loud, in the language, then press space', noMic.text === SAYS.waiting('한국어'), noMic.text);
+    check('with no icon beside it', !noMic.hasIcon, JSON.stringify(noMic));
     check(
-        'the recording indicator never claims a microphone that was never opened',
-        !noMicIndicator.visible,
-        JSON.stringify(noMicIndicator)
+        'and the buttons are "Hear it again" and "Show answer"',
+        noMic.buttons.join(' | ') === 'Hear it again | Show answer space',
+        JSON.stringify(noMic.buttons)
     );
 
     await sleep(1200);
@@ -603,7 +662,7 @@ async function withHangingMicrophone(browser, port, logs) {
     }));
     check('the card does not reveal itself once it falls back', waiting.commands === 0);
     check('the answer text is still nowhere in the DOM', !waiting.text.includes(CARDS[0].Target));
-    check('the learner is told what to do', waiting.noteShown && /space/i.test(waiting.note), waiting.note);
+    check('the status line is the only instruction: no note under it', !waiting.noteShown && waiting.note.trim() === '', waiting.note);
 
     await page.keyboard.press('Space');
     await waitFor(page, () => window.phaseIs('answer'), { label: 'space to reveal after the fallback' });
@@ -640,7 +699,7 @@ async function withHangingMicrophone(browser, port, logs) {
         JSON.stringify(secondCardPhases)
     );
     const secondNote = await page.evaluate(() => document.querySelector('[data-amgi-note]').textContent.trim());
-    check('the "no microphone" note is said once, not on every card', secondNote === '', secondNote);
+    check('and the next card has no note under its status line either', secondNote === '', secondNote);
 
     const leaks = await page.evaluate(() => window.harness.leaks);
     check('the answer never appeared early', leaks.length === 0, JSON.stringify(leaks));
@@ -737,11 +796,19 @@ async function hearItAgainWhileRecording(browser, port, logs, direction) {
             return { present: !!button, shown: !!button && !button.hidden, text: button ? button.textContent.trim() : '' };
         });
 
+    // The language named is the answer side's: the note's Language on the
+    // forward card. The reversed card is answered in the language the learner
+    // knows, which the note does not hold, so it names none.
+    const name = direction === 'reversed' ? '' : '한국어';
     await waitFor(page, () => window.phaseIs('prompt'), { label: 'the prompt phase' });
     const duringPrompt = await replay();
     check('the button is not offered while the cue is still playing', duringPrompt.present && !duringPrompt.shown, JSON.stringify(duringPrompt));
+    const promptLine = await statusLine(page);
+    check(`the ${direction} card's cue line`, promptLine.text === SAYS.prompt(name), promptLine.text);
 
     await waitFor(page, () => window.phaseIs('listening'), { label: 'the microphone to open' });
+    const listeningLine = await statusLine(page);
+    check(`the ${direction} card's speaking line`, listeningLine.text === SAYS.listening(name), listeningLine.text);
     const duringListening = await replay();
     check(
         'while recording, "Hear it again" is offered',
@@ -760,12 +827,12 @@ async function hearItAgainWhileRecording(browser, port, logs, direction) {
             recorderGone: !window.__amgi.recorder,
             cuePlaying: !!cue && !cue.paused,
             cueAt: cue ? cue.currentTime : null,
-            recording: !document.querySelector('[data-amgi-status-recording]').hidden,
+            recording: !document.querySelector('[data-amgi-status-hint]').hidden || getComputedStyle(document.querySelector('[data-amgi-status-icon]')).backgroundColor === 'rgb(229, 72, 77)',
             commands: window.harness.commands.map((entry) => entry.command),
         };
     });
     check('pressing it closes the microphone before the cue plays', restarted.firstClosed && restarted.recorderGone, JSON.stringify(restarted));
-    check('the recording indicator goes away with it', !restarted.recording, JSON.stringify(restarted));
+    check('the badge and the hint go away with it', !restarted.recording, JSON.stringify(restarted));
     check('the cue plays again from the start', restarted.cuePlaying && restarted.cueAt < 0.5, JSON.stringify(restarted));
     check('nothing is revealed by it', restarted.commands.length === 0, JSON.stringify(restarted.commands));
 
@@ -788,9 +855,188 @@ async function hearItAgainWhileRecording(browser, port, logs, direction) {
     check('space on the focused button ends the turn instead of replaying', answered.streams === 2, JSON.stringify(answered));
     check('the answer is revealed once', answered.commands.join(',') === 'ans', JSON.stringify(answered.commands));
     await waitFor(page, () => !!(window.__amgi && window.__amgi.recordingUrl), { label: 'the second take to be kept' });
+    // The front reads "answer" too, between the end of the turn and the back
+    // rendering: wait for the back itself to be up.
+    await waitFor(page, () => !!document.querySelector('[data-amgi-side="back"][data-amgi-booted]'), {
+        label: 'the back side to render',
+    });
     check(
         'the take from the fresh turn is offered as "Hear yourself"',
         await page.evaluate(() => !document.querySelector('[data-amgi-action="replay-you"]').hidden)
+    );
+    // The hero on the back is the phrase in the back's language, and its lang
+    // comes from that language's one span: the note's Language (ko) on the
+    // forward card, and nothing yet on the reversed one, whose back is the
+    // language the learner knows.
+    const heroLang = await page.evaluate(() => {
+        const el = document.querySelector('[data-amgi-in-back-language]');
+        return el ? `${el.className} ${el.getAttribute('lang')}` : 'none';
+    });
+    const wantLang = direction === 'reversed' ? 'null' : 'ko';
+    check(`the ${direction} back's hero carries lang ${wantLang}`, heroLang === `amgi-text amgi-text-target ${wantLang}`, heroLang);
+    await page.close();
+}
+
+/**
+ * The names the card gives a language code: amgi's own codes from lang.c's
+ * table, a tag typed by hand from Intl, and anything else as written.
+ */
+async function languageNames(browser, port, logs) {
+    process.stdout.write('\nnaming the answer side\'s language\n');
+    const page = await browser.newPage();
+    watch(page, logs);
+    await page.evaluateOnNewDocument(`
+    navigator.mediaDevices.getUserMedia = () =>
+      Promise.reject(new DOMException('Permission denied', 'NotAllowedError'));
+  `);
+    await startReview(page, port);
+    await waitFor(page, () => !!window.amgiLoop, { label: 'the loop to load' });
+    const got = await page.evaluate(() =>
+        ['ko', 'zh_cn', 'zh_hk', 'ar', 'nl', 'pt-BR', 'not a tag!', ''].map((code) => [
+            code,
+            window.amgiLoop.languageName(code),
+            window.amgiLoop.languageTag(code),
+        ])
+    );
+    const want = [
+        ['ko', '한국어', 'ko'],
+        ['zh_cn', '中文', 'zh-CN'],
+        // Cantonese, as amgi means it: Intl would name zh-HK 中文（香港）.
+        ['zh_hk', '廣東話', 'zh-HK'],
+        ['ar', 'العربية', 'ar'],
+        // Outside amgi's list: Intl's name, its first letter capitalised.
+        ['nl', 'Nederlands', 'nl'],
+        ['pt-BR', 'Português (Brasil)', 'pt-BR'],
+        // Not a tag at all: shown as written, and no lang.
+        ['not a tag!', 'not a tag!', ''],
+        ['', '', ''],
+    ];
+    for (let i = 0; i < want.length; i++) {
+        check(
+            `"${want[i][0]}" is named ${want[i][1] || 'nothing'}, tag ${want[i][2] || 'none'}`,
+            JSON.stringify(got[i]) === JSON.stringify(want[i]),
+            JSON.stringify(got[i])
+        );
+    }
+    await page.close();
+}
+
+/**
+ * The ridge's motion (anki-loop.js's RIDGE): no band ever falls faster than
+ * RIDGE.MAX_FALL of the strip's height a second, whatever happens to the
+ * source under it - the learner's voice going quiet, the turn ending, a clip
+ * ending, or a replay cutting one clip off for another. The ridge used to
+ * restart from the floor on every new source and paint the floor at once on
+ * every stop; this is what holds it to gliding instead.
+ *
+ * It reads the visualizer's own state every animation frame
+ * (store.visualizer.levels(): its clock, which is the sum of the clamped
+ * frame steps, and every band's value), driven by the synthetic microphone
+ * and the harness's tone clips.
+ */
+const MAX_FALL = 1.6;
+
+async function ridgeMotion(browser, port, logs) {
+    process.stdout.write('\nthe ridge glides across a change of source and a stop\n');
+    const page = await browser.newPage();
+    watch(page, logs);
+    // Speech, then silence until the detector ends the turn: the ridge falls
+    // on the front while the microphone is still the source.
+    await page.evaluateOnNewDocument(fakeVoiceScript({ leadMs: 300, speechMs: 1200 }));
+    await page.evaluateOnNewDocument((maxFall) => {
+        const watch = {
+            worst: 0, // the largest drop beyond MAX_FALL * dt seen, in strip heights
+            fastest: 0, // the fastest fall seen, in strip heights a second
+            peak: 0,
+            frames: 0,
+            spans: [], // each stretch of one source attached: kind, from, to (ridge seconds)
+        };
+        window.__ridge = watch;
+        let last = null;
+        let lastViz = null;
+        const tick = () => {
+            const viz = window.__amgi && window.__amgi.visualizer;
+            const now = viz && viz.levels ? viz.levels() : null;
+            if (viz !== lastViz) {
+                last = null;
+                lastViz = viz;
+            }
+            if (now) {
+                watch.frames += 1;
+                for (const v of now.bars) watch.peak = Math.max(watch.peak, v);
+                const span = watch.spans[watch.spans.length - 1];
+                const key = now.live ? now.kind : null;
+                if (!span || span.kind !== key || span.viz !== viz) watch.spans.push({ kind: key, from: now.t, to: now.t, viz });
+                else span.to = now.t;
+                // No bands at all, once there were some, is every band at the
+                // floor (a ridge thrown away and started again). A change of
+                // count is a resize, which this window never has.
+                const bars = !now.bars.length && last ? last.bars.map(() => 0) : now.bars;
+                if (last && last.bars.length === bars.length) {
+                    const dt = now.t - last.t;
+                    for (let i = 0; i < bars.length; i++) {
+                        const drop = last.bars[i] - bars[i];
+                        watch.worst = Math.max(watch.worst, drop - maxFall * dt);
+                        if (dt > 0) watch.fastest = Math.max(watch.fastest, drop / dt);
+                    }
+                }
+                last = { t: now.t, bars };
+            }
+            requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+    }, MAX_FALL);
+    await startReview(page, port);
+
+    await waitFor(page, () => window.phaseIs('answer') && window.harness.renders.length === 2, {
+        label: 'the turn to end and the answer to render',
+    });
+    // The answer's own clip plays on reveal; let it end and the ridge settle.
+    await waitFor(page, () => {
+        const el = document.querySelector('[data-amgi-target-audio] audio');
+        return !!el && el.ended;
+    }, { label: 'the native audio to end' });
+    await sleep(300);
+    // Hear the answer, and a quarter of a second in, hear the cue instead:
+    // a change of source mid-clip.
+    await page.evaluate(() => {
+        document.querySelector('[data-amgi-action="replay-native"]').click();
+        setTimeout(() => document.querySelector('[data-amgi-action="replay-cue"]').click(), 250);
+    });
+    await waitFor(page, () => {
+        const el = document.querySelector('[data-amgi-cue-audio] audio');
+        return !!el && el.ended;
+    }, { label: 'the cue replay to end' });
+    await sleep(1500);
+
+    const ridge = await page.evaluate(() => {
+        const w = window.__ridge;
+        return {
+            worst: w.worst,
+            fastest: w.fastest,
+            peak: w.peak,
+            frames: w.frames,
+            spans: w.spans.map((s) => ({ kind: s.kind, seconds: +(s.to - s.from).toFixed(3) })),
+        };
+    });
+    process.stdout.write(`  ridge: ${JSON.stringify(ridge)}\n`);
+    check('the ridge was driven to real height', ridge.peak > 0.3 && ridge.frames > 100, `peak ${ridge.peak}, ${ridge.frames} frames`);
+    check(
+        `no band ever fell faster than ${MAX_FALL} of the strip a second, across every source change and stop`,
+        ridge.worst <= 1e-9,
+        `worst excess ${ridge.worst}`
+    );
+    check(
+        'and the falls were held at that rate, not merely slow',
+        ridge.fastest > MAX_FALL * 0.9,
+        `fastest fall ${ridge.fastest.toFixed(3)} a second`
+    );
+    const kinds = ridge.spans.map((s) => s.kind);
+    const cue = ridge.spans.find((s, i) => s.kind === 'cue' && kinds[i - 1] === 'native');
+    check(
+        'a replay that cuts the answer off draws the cue for as long as it plays',
+        !!cue && cue.seconds > 0.5,
+        JSON.stringify(ridge.spans)
     );
     await page.close();
 }
@@ -871,8 +1117,8 @@ async function withoutAudioContext(browser, port, logs) {
 
     await waitFor(page, () => window.phaseIs('waiting'), { label: 'the no-microphone phase (no AudioContext at all)' });
     check(
-        'no microphone is offered without Web Audio, and the card asks the learner to press space',
-        await page.evaluate(() => /space/i.test(document.querySelector('[data-amgi-note]').textContent))
+        'no microphone is offered without Web Audio, and the status line asks the learner to press space',
+        await page.evaluate(() => /space/i.test(document.querySelector('[data-amgi-status-text]').textContent))
     );
 
     await page.keyboard.press('Space');
@@ -939,6 +1185,8 @@ async function main() {
             // Both directions: the reversed card is its own template, and once shipped without the button.
             (b, p, l) => hearItAgainWhileRecording(b, p, l, 'forward'),
             (b, p, l) => hearItAgainWhileRecording(b, p, l, 'reversed'),
+            languageNames,
+            ridgeMotion,
         ]) {
             await run(browser, port, logs);
         }
