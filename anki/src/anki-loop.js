@@ -1271,11 +1271,12 @@ function beginVisualizing(element, kind) {
 // would expect to see it. Every template carries the code of the language on
 // its card's BACK in one hidden [data-amgi-back-language] span, and this file
 // reads the language from there and nowhere else: front.html and back.html
-// fill it from the note's Language field, and the reversed templates leave it
-// empty, so the reversed card names no language until the note holds the one
-// the learner already knows.
+// fill it from the note's TargetLanguage field, and the reversed templates
+// from its CueLanguage field, the language the learner already knows. Each
+// front fills it only when the card has its prompt recording, so the
+// recording alone decides whether Anki makes the card.
 //
-// The Language field holds amgi's own codes, the ones ui/wire/lang.c lists,
+// Both fields hold amgi's own codes, the ones ui/wire/lang.c lists,
 // and two of them are not BCP-47 tags (zh_cn, zh_hk). AMGI_LANGUAGES, which
 // build-loop.sh generates from lang.c, names every one of them; a code typed
 // by hand goes to Intl.DisplayNames, and then is shown as written.
@@ -1315,9 +1316,9 @@ function languageName(code) {
 /**
  * Sets `lang` on every [data-amgi-in-back-language] element, the text written
  * in the back's language, from the code the template carries, and takes it
- * off when there is none. Done here rather than as lang="{{Language}}" in the
- * template, which wrote amgi's codes as they are: lang="zh_cn" is not a tag
- * at all, and matches no :lang(zh) rule.
+ * off when there is none. Done here rather than as lang="{{TargetLanguage}}"
+ * in the template, which wrote amgi's codes as they are: lang="zh_cn" is not
+ * a tag at all, and matches no :lang(zh) rule.
  */
 function applyLanguage(root) {
     var tag = languageTag(cardLanguage(root));
