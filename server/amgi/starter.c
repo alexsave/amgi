@@ -64,14 +64,14 @@ void amgi_starter_get(arena *a, cb_http_res *res) {
 }
 
 amgi_fields amgi_field_indexes(arena *a, const col_notetype *nt) {
-    const char *names[] = {"cue", "cueaudio", "target", "targetaudio", "language", "notes"};
-    int at[6];
-    for (int k = 0; k < 6; k++) {
+    const char *names[] = {"cue", "cueaudio", "target", "targetaudio", "targetlanguage", "cuelanguage", "notes"};
+    int at[7];
+    for (int k = 0; k < 7; k++) {
         at[k] = -1;
         for (size_t i = 0; nt && i < nt->nfields && at[k] < 0; i++)
             if (str_eq_c(js_lower(a, nt->fields[i]), names[k])) at[k] = (int)i;
     }
-    return (amgi_fields){at[0], at[1], at[2], at[3], at[4], at[5]};
+    return (amgi_fields){at[0], at[1], at[2], at[3], at[4], at[5], at[6]};
 }
 
 /* What lyricsParse.js's normalizeForDedupe was: trimmed, runs of blanks as one space, trailing punctuation off
@@ -193,7 +193,8 @@ int amgi_starter_build(arena *a, const amgi_ops *o, str known, str learning, str
         for (size_t f = 0; f < nt->nfields; f++) fields[f] = S("");
         if (idx.cue >= 0) fields[idx.cue] = cues[i];
         if (idx.target >= 0) fields[idx.target] = targets[i];
-        if (idx.language >= 0) fields[idx.language] = learning;
+        if (idx.target_language >= 0) fields[idx.target_language] = learning;
+        if (idx.cue_language >= 0) fields[idx.cue_language] = known;
         str cue_clip, target_clip;
         if (attach_clip(a, o, cues[i], known, &cue_clip, &e)) return *message = e.message, -1;
         if (attach_clip(a, o, targets[i], learning, &target_clip, &e)) return *message = e.message, -1;

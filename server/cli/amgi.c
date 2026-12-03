@@ -842,7 +842,8 @@ typedef struct {
     const wire_deck *d;
     const listening *l;
     wire_q_card_text q;  /* the deck and the clips asked for; user_input is set per phrase */
-    wire_str learning;   /* the deck's learning language: each note's Language field */
+    wire_str known;      /* the deck's known language: each note's CueLanguage field */
+    wire_str learning;   /* the deck's learning language: each note's TargetLanguage field */
     wire_str *keys;      /* the deck's Cue and Target values' dedupe keys */
     uint32_t nkeys;
     uint32_t added, skipped, failed, left;
@@ -965,7 +966,8 @@ static void make_card(card_run *r, wire_str phrase) {
     fields[l->idx.target] = t->back_text;
     if (l->idx.target_audio >= 0) fields[l->idx.target_audio] = t->audio.reference;
     if (l->idx.cue_audio >= 0) fields[l->idx.cue_audio] = t->cue_audio.reference;
-    if (l->idx.language >= 0) fields[l->idx.language] = r->learning;
+    if (l->idx.target_language >= 0) fields[l->idx.target_language] = r->learning;
+    if (l->idx.cue_language >= 0) fields[l->idx.cue_language] = r->known;
     wire_str fb = lines_trim(t->front_text), bb = lines_trim(t->back_text);
     if (fb.len == bb.len && !memcmp(fb.p, bb.p, fb.len))
         fprintf(stderr, "amgi: warning: both sides came back the same (the model echoed instead of translating): %.*s\n",
@@ -1217,7 +1219,7 @@ static int cmd_card(int argc, char **argv) {
     wire_str known, learning;
     if ((rc = deck_pair(&a, &s, d, from, to, &known, &learning))) goto out;
     if (!manual) {
-        card_run r = {.a = &a, .s = &s, .d = d, .l = &l, .learning = learning,
+        card_run r = {.a = &a, .s = &s, .d = d, .l = &l, .known = known, .learning = learning,
                       .q = {{"", 0}, d->id, (uint8_t)(no_audio ? 0 : 1), 0 /* unwatched */}};
         rc = file ? make_cards(&r, text, file_len) : make_one(&r, text);
         goto out;
@@ -1227,7 +1229,8 @@ static int cmd_card(int argc, char **argv) {
     for (size_t f = 0; f < nf; f++) fields[f] = (wire_str){"", 0};
     fields[l.idx.cue] = (wire_str){front, (uint32_t)strlen(front)};
     fields[l.idx.target] = (wire_str){back, (uint32_t)strlen(back)};
-    if (l.idx.language >= 0) fields[l.idx.language] = learning;
+    if (l.idx.target_language >= 0) fields[l.idx.target_language] = learning;
+    if (l.idx.cue_language >= 0) fields[l.idx.cue_language] = known;
     wire_q_note n = {d->id, l.nt->id, {fields, (uint32_t)nf}, {NULL, 0}, learning, l.idx.target, {NULL, 0}};
     const wire_note_added *added = send_call(&a, &s, "POST", "/api/anki/notes", WK_Q_NOTE, &n, WK_NOTE_ADDED, CALL_MS, &rc, NULL);
     if (added) rc = each_note(&a, &s, d, &l, added->note_id);

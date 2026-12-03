@@ -60,7 +60,7 @@ body.card {
        (Georgia/Cambria/Times New Roman carry no CJK glyphs, so the browser
        skips them for Korean or Japanese characters specifically and keeps
        them only for English), then the CJK-capable serifs in the order most
-       likely to find one actually installed. `Language` (see anki/README.md's
+       likely to find one actually installed. `TargetLanguage` (see anki/README.md's
        field table) is not Korean-only - `ja` is a documented value too - so
        this covers both scripts, and they get genuinely different treatment
        because their platforms do: Yu Mincho ships on Windows 8.1+ as a

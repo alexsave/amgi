@@ -37,7 +37,7 @@ static const struct { const char *name, *front, *back; } COLLECTION_TEMPLATES[] 
 };
 /* The note type as the collection core's createNotetype takes it. Field and template order, the
  * names and the legacy requirements equal what anki/addon/amgi_bridge/notetype.py builds. */
-static const char *const NOTETYPE_FIELDS[] = {"Cue", "CueAudio", "Target", "TargetAudio", "Language", "Notes"};
+static const char *const NOTETYPE_FIELDS[] = {"Cue", "CueAudio", "Target", "TargetAudio", "TargetLanguage", "CueLanguage", "Notes"};
 
 #define N(x) (sizeof(x) / sizeof *(x))
 

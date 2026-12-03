@@ -87,15 +87,15 @@ async function rig(extraEnv = {}) {
         return file;
     };
     const texts = () => fake.of('text').map((q) => textOf(q.body));
-    /** The Language field of every note of a deck, read from the server as a page would. */
+    /** The TargetLanguage and CueLanguage fields of every note of a deck, read from the server as a page would. */
     const languages = async (deck) => {
         const status = records((await run('status')).stdout)[0];
         const headers = { 'x-amgi-collection': encodeURIComponent(status[6]), 'x-amgi-profile': encodeURIComponent(status[5]) };
         const get = async (route, kind) => decode(kind, new Uint8Array(await (await fetch(`http://127.0.0.1:${status[4]}/api/anki/${route}`, { headers })).arrayBuffer()));
         const id = (await get('decks', 'decks')).decks.find((d) => d.name === deck).id;
         const types = (await get('notetypes', 'notetypes')).notetypes.find((t) => t.name === 'amgi Listening');
-        const at = types.fieldNames.indexOf('Language');
-        return (await get(`decks/${id}/notes`, 'notes')).notes.map((n) => n.fields[at]);
+        const target = types.fieldNames.indexOf('TargetLanguage'), cue = types.fieldNames.indexOf('CueLanguage');
+        return (await get(`decks/${id}/notes`, 'notes')).notes.map((n) => [n.fields[target], n.fields[cue]]);
     };
     return { fake, control, run, write, texts, env, languages, profile, state, script };
 }
@@ -229,13 +229,13 @@ test('a line in a third language is made in the deck\'s pair', async () => {
     assert.equal(asked.length, 1);
     assert.match(asked[0], /The learner speaks English and is learning Korean\./);
     assert.match(asked[0], /Their input: "Où est la gare \?"/);
-    assert.deepEqual(await r.languages('Pair'), ['ko'], 'the note\'s Language field is the deck\'s learning language');
+    assert.deepEqual(await r.languages('Pair'), [['ko', 'en']], 'the note\'s TargetLanguage and CueLanguage are the deck\'s learning and known languages');
     const reversed = await r.run('deck', 'add', 'Pair back', '--from', 'ko', '--to', 'en');
     assert.equal(reversed.code, 0);
     const base2 = r.fake.of('text').length;
     assert.equal((await r.run('card', 'add', '--deck', 'Pair back', '--file', r.write('third2.txt', 'Où est la gare ?\n'), '--no-audio')).code, 0);
     assert.match(r.texts()[base2], /The learner speaks Korean and is learning English\./);
-    assert.deepEqual(await r.languages('Pair back'), ['en']);
+    assert.deepEqual(await r.languages('Pair back'), [['en', 'ko']]);
 });
 
 test('--file - reads standard input; a missing file and a file too long for one run are usage errors, and nothing is added', async () => {

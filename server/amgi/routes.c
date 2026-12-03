@@ -111,9 +111,9 @@ static col_new_note new_note(arena *a, const wire_q_note *n) {
 }
 
 /* A deck's pair decides its notes' language. The note's `language` is its learning language: empty takes the deck's, another is
- * refused, and a deck with no pair takes no note. The Language field of a note type that has one is the deck's too: it is
- * filled when the caller left it empty. Returns "" when the note stands (c->language now the deck's), else the sentence it is
- * refused with. A deck that is not in the list is left to the transport, whose own answer for it is the recorded one. */
+ * refused, and a deck with no pair takes no note. The TargetLanguage and CueLanguage fields of a note type that has them are
+ * the deck's learning and known languages: each is filled when the caller left it empty. Returns "" when the note stands
+ * (c->language now the deck's), else the sentence it is refused with. A deck that is not in the list is left to the transport, whose own answer for it is the recorded one. */
 static str note_language(arena *a, const col_deck *decks, size_t n, const col_notetype *nts, size_t nnt, col_new_note *c) {
     const col_deck *d = amgi_find_deck(decks, n, (int64_t)c->deck_id);
     if (!d) return S("");
@@ -123,7 +123,10 @@ static str note_language(arena *a, const col_deck *decks, size_t n, const col_no
     for (size_t i = 0; i < nnt; i++) {
         if ((double)nts[i].id != c->notetype_id) continue;
         amgi_fields idx = amgi_field_indexes(a, &nts[i]);
-        if (idx.language >= 0 && (size_t)idx.language < c->nfields && !c->fields[idx.language].n) c->fields[idx.language] = d->learning;
+        int at[] = {idx.target_language, idx.cue_language};
+        str code[] = {d->learning, d->known};
+        for (int k = 0; k < 2; k++)
+            if (at[k] >= 0 && (size_t)at[k] < c->nfields && !c->fields[at[k]].n) c->fields[at[k]] = code[k];
     }
     return S("");
 }

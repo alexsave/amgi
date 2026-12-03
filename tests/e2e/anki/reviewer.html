@@ -70,7 +70,10 @@
                 const card = window.harness.cards[window.harness.cardIndex] || {};
                 // textContent, not innerText: text hidden with CSS would still count
                 // as a leak, because a learner can select it or read the page source.
-                if (card.Answer && phase !== 'answer' && document.body.textContent.includes(card.Answer)) {
+                // The answer is the Target phrase on the forward card and the Cue
+                // on the reversed one; neither front may hold either.
+                const early = [card.Target, card.Cue].filter(Boolean);
+                if (phase !== 'answer' && early.some((text) => document.body.textContent.includes(text))) {
                     window.harness.leaks.push({ phase: phase, at: Date.now() });
                 }
             }
@@ -116,10 +119,14 @@
                 }
             }
 
+            // Anki's field markers: {{Field}}, a section {{#Field}}...{{/Field}}
+            // (its inside only when the field is not empty), and {{text:Field}},
+            // which is the field with its HTML stripped.
             function render(template, card) {
-                return template.replace(/\{\{#Notes\}\}([\s\S]*?)\{\{\/Notes\}\}/g, (all, inner) =>
-                  card.Notes ? inner : ''
-                ).replace(/\{\{(\w+)\}\}/g, (all, field) => card[field] || '');
+                return template
+                    .replace(/\{\{#(\w+)\}\}([\s\S]*?)\{\{\/\1\}\}/g, (all, field, inner) => (card[field] ? inner : ''))
+                    .replace(/\{\{text:(\w+)\}\}/g, (all, field) => (card[field] || '').replace(/<[^>]*>/g, ''))
+                    .replace(/\{\{(\w+)\}\}/g, (all, field) => card[field] || '');
             }
 
             async function showSide(side) {

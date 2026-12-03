@@ -32,7 +32,8 @@ anki/
    | `CueAudio` | the audio played first, before the microphone opens, as an HTML media reference | yes |
    | `Target` | the target-language phrase, shown as the hero on the answer side | no |
    | `TargetAudio` | the native audio of the target phrase, played on reveal | yes |
-   | `Language` | a BCP-47 language tag (`ko`, `ja`, ...) for the target phrase's `lang` attribute | no |
+   | `TargetLanguage` | the language of `Target`, as amgi's code for it (`ko`, `ja`, `zh_cn`, ...; the list is `ui/wire/lang.c`) or any BCP-47 tag: the forward card's front names it as the language to answer in, and it sets the target phrase's `lang` | no |
+   | `CueLanguage` | the language of `Cue`, the one you already know, as the same kind of code (`en`, ...): the reversed card's front names it, and it sets the cue phrase's `lang` there | no |
    | `Notes` | anything extra to show on the answer | no |
 
    Earlier versions of this note type used `Prompt`/`PromptAudio`/`Answer`/`AnswerAudio`.
@@ -96,6 +97,29 @@ with
 ```
 <audio src="${1}"></audio>
 ```
+
+## What the card says
+
+The front walks through these phases, and the status line names the language to answer in, in that language's own name: 한국어 for `ko`, 中文 for `zh_cn`, Français for `fr`.
+
+| Phase | The status line | Buttons |
+| --- | --- | --- |
+| The cue plays | "Listen to the phrase, then say it in 한국어", with a speaker | none; space skips the cue |
+| Asking for the microphone | "Asking for the microphone..." | "One moment...", disabled |
+| Speaking | "Speak the translation in 한국어" beside a red microphone badge with a pulsing ring, and under it "Stop talking when you're done" | "Hear it again", "Done speaking" |
+| No microphone | "Say it in 한국어, then press space." | "Hear it again", "Show answer" |
+
+The language named is the one on the card's back, and every template carries its code in one hidden `<span hidden data-amgi-back-language>`, the only place the loop reads it from.
+The forward card fills it with the note's `TargetLanguage`, and the reversed card, answered in the language the learner already knows, with its `CueLanguage`.
+amgi's own codes are named from `ui/wire/lang.c`'s table, which `tools/build-loop.sh` writes into `_amgi-loop.js`; any other tag is named by the browser's `Intl.DisplayNames`, with its first letter capitalised, and a value that is not a tag is shown as written.
+An empty field names no language: "Listen to the phrase, then say it" and "Speak the translation".
+
+On the answer side the target phrase is set large across the card's width, in balanced lines, and Korean breaks only between words.
+The phrase in the back's language carries that span's code as its `lang`, as a valid tag (`zh_cn` is written `zh-CN`), set by the loop rather than written raw into the template.
+
+The ridge along the foot of the card follows whichever source is playing, in that source's colour.
+It moves on time rather than on frames: a band rises with a 40ms time constant and falls with a 220ms one, never faster than 1.6 of the strip's height a second, so a clip ending or a replay cutting in glides down rather than dropping, and a change of source eases its colour over 450ms.
+The numbers are `RIDGE` in `src/anki-loop.js`.
 
 ## What each platform does
 
@@ -181,13 +205,16 @@ node tests/e2e/anki/drive.js          # add HEADLESS=false to watch it
 It checks, across five sessions (with a microphone, with one that refuses outright, with one that never answers at all, with a card that has no cue audio, and with no Web Audio in the client at all):
 
 - the microphone opens by itself once the prompt has finished, through its own visible "Asking for the microphone..." phase,
+- each phase's line is the one in "What the card says" above, on both directions, with the language named in a span of its own valid `lang`, no button while the cue plays, the red badge only while the microphone is open, and the "Stop talking" hint in the ordinary text colour,
+- `ko`, `zh_cn` and `zh_hk` are named from lang.c's table, `nl` and `pt-BR` by `Intl`, and a value that is not a tag is shown as written with no `lang`; the Target phrase on the back carries the tag (`zh-CN`, not `zh_cn`),
+- no band of the ridge ever falls faster than 1.6 of its height a second, read every frame from the visualizer itself across the voice going quiet, the turn ending, a clip ending and a replay cutting one clip off for another, and that replay's clip is drawn for as long as it plays,
 - the answer text is nowhere in the DOM while the learner is speaking, and a watcher polling every 25ms and on every mutation never sees it appear before the reveal,
 - voice activity ends the turn about 3.3s after the microphone opens, which is the speech plus the detector's 1200ms of silence, and not the 8s no-speech timeout,
 - the reveal goes through `pycmd("ans")` and nothing is sent before it,
 - the native audio plays on the answer side and the learner's own recording is offered for replay,
 - the card draws no grading buttons of its own, and space/1 do nothing at all on the answer side (see "Keys" above) - grading is simulated the way Anki's own native shortcut actually reaches the card, a direct `pycmd("ease1")`/`pycmd("ease3")` that never touches the template,
 - a card with no cue audio never asks for the microphone at all, and tells the learner it has no audio yet rather than opening a mic onto nothing,
-- a remembered mic refusal is not re-asked on the next card - no second "Asking for the microphone..." phase, and the "no microphone" note is said once per session, not on every card,
+- a remembered mic refusal is not re-asked on the next card - no second "Asking for the microphone..." phase, and no card adds a note under the status line, whose "Say it in ..., then press space." is the whole instruction,
 - with `getUserMedia` rejecting, the card holds at "press space", reveals on space, plays the native audio, hides "Hear yourself" and still grades,
 - and with `getUserMedia` never settling at all (neither resolving nor rejecting - real Qt 6.11 desktop behaviour, see below), the same fallback is reached once `micTimeoutMs` elapses instead of hanging the card forever.
 
