@@ -477,9 +477,9 @@ static void test_deck_languages_request(void) {
 
 /* ---- the one language table (ui/wire/lang.c): the page and the server read the same one ---- */
 static void test_languages(void) {
-    /* The 18 codes the page offered before the table moved, in its order. */
+    /* The 18 codes the page offered before the table moved, in its order, then the languages added since. */
     static const char *const CODES[] = {"en", "zh_cn", "es", "fr", "pt", "ru", "id", "de", "ja",
-                                        "tr", "zh_hk", "vi", "ko", "it", "th", "hi", "ur", "ar"};
+                                        "tr", "zh_hk", "vi", "ko", "it", "th", "hi", "ur", "ar", "nl"};
     CHECK(NLANGUAGES == sizeof CODES / sizeof *CODES, "%u languages", NLANGUAGES);
     for (uint32_t i = 0; i < NLANGUAGES && i < sizeof CODES / sizeof *CODES; i++)
         CHECK(!strcmp(LANGUAGES[i].code, CODES[i]), "language %u is %s, not %s", i, LANGUAGES[i].code, CODES[i]);
@@ -501,13 +501,18 @@ static void test_languages(void) {
 
 /* ---- the starter deck's phrase table (server/amgi/starter_phrases.c) and the clips that ship for it ---- */
 static void test_starter_table(void) {
-    CHECK(AMGI_NSTARTER_LANGUAGES == NLANGUAGES, "%zu rows for %u languages", AMGI_NSTARTER_LANGUAGES, NLANGUAGES);
+    /* A language can be in the table before its starter deck exists (the page offers a starter only in the languages that have
+     * one): the rows are some of the table's languages, in its order. */
+    CHECK(AMGI_NSTARTER_LANGUAGES <= NLANGUAGES, "%zu rows for %u languages", AMGI_NSTARTER_LANGUAGES, NLANGUAGES);
     arena a = {0};
     size_t clips = 0;
+    const lang_entry *previous = NULL;
     for (size_t c = 0; c < AMGI_NSTARTER_LANGUAGES; c++) {
         const amgi_starter_row *row = &AMGI_STARTER_PHRASES[c];
-        CHECK(lang_known(row->code, (uint32_t)strlen(row->code)), "%s is in the language table", row->code);
-        CHECK(c < NLANGUAGES && !strcmp(row->code, LANGUAGES[c].code), "row %zu (%s) is in the language table's order", c, row->code);
+        const lang_entry *in_table = lang_find(row->code, (uint32_t)strlen(row->code));
+        CHECK(in_table != NULL, "%s is in the language table", row->code);
+        CHECK(in_table && (!previous || in_table > previous), "row %zu (%s) is in the language table's order", c, row->code);
+        if (in_table) previous = in_table;
         for (size_t k = 0; k < c; k++) CHECK(strcmp(row->code, AMGI_STARTER_PHRASES[k].code) != 0, "%s is a row twice", row->code);
         for (size_t i = 0; i < STARTER_NPHRASES; i++) {
             const char *text = row->phrases[i];

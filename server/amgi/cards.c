@@ -23,6 +23,7 @@ static const struct { const char *code, *guidance; } REGISTER_POLICIES[] = {
     {"es", "Spanish chooses a second person on every card that addresses someone. Default to usted (with third-person verb agreement) for a single listener, which is safe with a stranger. Use tú when the input itself implies closeness (a friend, a child, a term of endearment, \"I love you\")."},
     {"fr", "French chooses a second person on every card that addresses someone. Default to vous for a single listener, which is what a stranger expects. Use tu only when the input itself implies closeness (a friend, a child, a term of endearment)."},
     {"de", "German chooses a second person on every card that addresses someone. Default to Sie, which is what a stranger expects. Use du only when the input itself implies closeness (a friend, a child, a family member)."},
+    {"nl", "Dutch chooses a second person on every card that addresses someone. Default to u, which is what a stranger expects. Use je or jij only when the input itself implies closeness (a friend, a child, a family member)."},
     {"it", "Italian chooses a second person on every card that addresses someone. Default to Lei (third-person agreement) for a single listener. Use tu only when the input itself implies closeness."},
     {"pt", "European Portuguese chooses a form of address on every card that addresses someone. Default to the polite third person (o senhor / a senhora, or the bare third-person verb without a pronoun), which is what a stranger expects in Portugal. Use tu only when the input itself implies closeness. Avoid bare \"você\", which is not neutral in European Portuguese."},
     {"ru", "Russian chooses a second person on every card that addresses someone. Default to вы for a single listener. Use ты only when the input itself implies closeness (a friend, a child, a family member)."},
@@ -42,6 +43,7 @@ static const struct { const char *code, *variety; } LANGUAGE_VARIETIES[] = {
     {"zh_hk", "Colloquial Cantonese as spoken in Hong Kong, written the way it is spoken (traditional characters, Cantonese vocabulary and particles - not Standard Written Chinese)."},
     {"ja", "Standard Tokyo Japanese."},
     {"ko", "Standard Seoul Korean."},
+    {"nl", "Standard Dutch as spoken in the Netherlands, not Belgian Dutch (Flemish)."},
     {"en", "Neutral, widely understood English."},
 };
 #define CARD_GENERATION_SYSTEM_PROMPT "You write flashcards for an app in which every card is heard and spoken, never only read. Both sides are sent to a speech synthesiser exactly as you write them, and the learner repeats the learning-language side out loud.\n\nSo a card side is one natural utterance that a person could actually say - not a dictionary entry, not a list of senses, not a headword with a gloss attached. A side that cannot be said out loud is a broken card even when every word in it is correct."
