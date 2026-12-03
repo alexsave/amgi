@@ -479,7 +479,7 @@ static void test_deck_languages_request(void) {
 static void test_languages(void) {
     /* The 18 codes the page offered before the table moved, in its order, then the languages added since. */
     static const char *const CODES[] = {"en", "zh_cn", "es", "fr", "pt", "ru", "id", "de", "ja",
-                                        "tr", "zh_hk", "vi", "ko", "it", "th", "hi", "ur", "ar", "nl", "bn"};
+                                        "tr", "zh_hk", "vi", "ko", "it", "th", "hi", "ur", "ar", "nl", "bn", "pl"};
     CHECK(NLANGUAGES == sizeof CODES / sizeof *CODES, "%u languages", NLANGUAGES);
     for (uint32_t i = 0; i < NLANGUAGES && i < sizeof CODES / sizeof *CODES; i++)
         CHECK(!strcmp(LANGUAGES[i].code, CODES[i]), "language %u is %s, not %s", i, LANGUAGES[i].code, CODES[i]);

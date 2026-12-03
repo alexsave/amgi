@@ -989,13 +989,13 @@
 == s18 set languages, an unknown code
 > PUT /api/anki/decks/10000003/languages
 < 400 content-type=application/x-amgi-wire cache-control=no-store
-< error {mode="" error="known and learning must each be one of the languages amgi has: en, zh_cn, es, fr, pt, ru, id, de, ja, tr, zh_hk, vi, ko, it, th, hi, ur, ar, nl, bn" notStarted=false dailyCap=false}
-< bytes 414d57320009930000006b6e6f776e20616e64206c6561726e696e67206d7573742065616368206265206f6e65206f6620746865206c616e67756167657320616d6769206861733a20656e2c207a685f636e2c2065732c2066722c2070742c2072752c2069642c2064652c206a612c2074722c207a685f686b2c2076692c206b6f2c2069742c2074682c2068692c2075722c2061722c206e6c2c20626effffffff0000ffffffff
+< error {mode="" error="known and learning must each be one of the languages amgi has: en, zh_cn, es, fr, pt, ru, id, de, ja, tr, zh_hk, vi, ko, it, th, hi, ur, ar, nl, bn, pl" notStarted=false dailyCap=false}
+< bytes 414d57320009970000006b6e6f776e20616e64206c6561726e696e67206d7573742065616368206265206f6e65206f6620746865206c616e67756167657320616d6769206861733a20656e2c207a685f636e2c2065732c2066722c2070742c2072752c2069642c2064652c206a612c2074722c207a685f686b2c2076692c206b6f2c2069742c2074682c2068692c2075722c2061722c206e6c2c20626e2c20706cffffffff0000ffffffff
 == s18 set languages, a code in capitals
 > PUT /api/anki/decks/10000003/languages
 < 400 content-type=application/x-amgi-wire cache-control=no-store
-< error {mode="" error="known and learning must each be one of the languages amgi has: en, zh_cn, es, fr, pt, ru, id, de, ja, tr, zh_hk, vi, ko, it, th, hi, ur, ar, nl, bn" notStarted=false dailyCap=false}
-< bytes 414d57320009930000006b6e6f776e20616e64206c6561726e696e67206d7573742065616368206265206f6e65206f6620746865206c616e67756167657320616d6769206861733a20656e2c207a685f636e2c2065732c2066722c2070742c2072752c2069642c2064652c206a612c2074722c207a685f686b2c2076692c206b6f2c2069742c2074682c2068692c2075722c2061722c206e6c2c20626effffffff0000ffffffff
+< error {mode="" error="known and learning must each be one of the languages amgi has: en, zh_cn, es, fr, pt, ru, id, de, ja, tr, zh_hk, vi, ko, it, th, hi, ur, ar, nl, bn, pl" notStarted=false dailyCap=false}
+< bytes 414d57320009970000006b6e6f776e20616e64206c6561726e696e67206d7573742065616368206265206f6e65206f6620746865206c616e67756167657320616d6769206861733a20656e2c207a685f636e2c2065732c2066722c2070742c2072752c2069642c2064652c206a612c2074722c207a685f686b2c2076692c206b6f2c2069742c2074682c2068692c2075722c2061722c206e6c2c20626e2c20706cffffffff0000ffffffff
 == s18 set languages, the same code twice
 > PUT /api/anki/decks/10000003/languages
 < 400 content-type=application/x-amgi-wire cache-control=no-store
@@ -1004,8 +1004,8 @@
 == s18 set languages, no codes
 > PUT /api/anki/decks/10000003/languages
 < 400 content-type=application/x-amgi-wire cache-control=no-store
-< error {mode="" error="known and learning must each be one of the languages amgi has: en, zh_cn, es, fr, pt, ru, id, de, ja, tr, zh_hk, vi, ko, it, th, hi, ur, ar, nl, bn" notStarted=false dailyCap=false}
-< bytes 414d57320009930000006b6e6f776e20616e64206c6561726e696e67206d7573742065616368206265206f6e65206f6620746865206c616e67756167657320616d6769206861733a20656e2c207a685f636e2c2065732c2066722c2070742c2072752c2069642c2064652c206a612c2074722c207a685f686b2c2076692c206b6f2c2069742c2074682c2068692c2075722c2061722c206e6c2c20626effffffff0000ffffffff
+< error {mode="" error="known and learning must each be one of the languages amgi has: en, zh_cn, es, fr, pt, ru, id, de, ja, tr, zh_hk, vi, ko, it, th, hi, ur, ar, nl, bn, pl" notStarted=false dailyCap=false}
+< bytes 414d57320009970000006b6e6f776e20616e64206c6561726e696e67206d7573742065616368206265206f6e65206f6620746865206c616e67756167657320616d6769206861733a20656e2c207a685f636e2c2065732c2066722c2070742c2072752c2069642c2064652c206a612c2074722c207a685f686b2c2076692c206b6f2c2069742c2074682c2068692c2075722c2061722c206e6c2c20626e2c20706cffffffff0000ffffffff
 == s18 set languages of a deck not there
 > PUT /api/anki/decks/999/languages
 < 404 content-type=application/x-amgi-wire cache-control=no-store
@@ -1509,13 +1509,13 @@
 == s11 set languages, an unknown code
 > PUT /api/anki/decks/10000007/languages
 < 400 content-type=application/x-amgi-wire cache-control=no-store
-< error {mode="" error="known and learning must each be one of the languages amgi has: en, zh_cn, es, fr, pt, ru, id, de, ja, tr, zh_hk, vi, ko, it, th, hi, ur, ar, nl, bn" notStarted=false dailyCap=false}
-< bytes 414d57320009930000006b6e6f776e20616e64206c6561726e696e67206d7573742065616368206265206f6e65206f6620746865206c616e67756167657320616d6769206861733a20656e2c207a685f636e2c2065732c2066722c2070742c2072752c2069642c2064652c206a612c2074722c207a685f686b2c2076692c206b6f2c2069742c2074682c2068692c2075722c2061722c206e6c2c20626effffffff0000ffffffff
+< error {mode="" error="known and learning must each be one of the languages amgi has: en, zh_cn, es, fr, pt, ru, id, de, ja, tr, zh_hk, vi, ko, it, th, hi, ur, ar, nl, bn, pl" notStarted=false dailyCap=false}
+< bytes 414d57320009970000006b6e6f776e20616e64206c6561726e696e67206d7573742065616368206265206f6e65206f6620746865206c616e67756167657320616d6769206861733a20656e2c207a685f636e2c2065732c2066722c2070742c2072752c2069642c2064652c206a612c2074722c207a685f686b2c2076692c206b6f2c2069742c2074682c2068692c2075722c2061722c206e6c2c20626e2c20706cffffffff0000ffffffff
 == s11 set languages, a code in capitals
 > PUT /api/anki/decks/10000007/languages
 < 400 content-type=application/x-amgi-wire cache-control=no-store
-< error {mode="" error="known and learning must each be one of the languages amgi has: en, zh_cn, es, fr, pt, ru, id, de, ja, tr, zh_hk, vi, ko, it, th, hi, ur, ar, nl, bn" notStarted=false dailyCap=false}
-< bytes 414d57320009930000006b6e6f776e20616e64206c6561726e696e67206d7573742065616368206265206f6e65206f6620746865206c616e67756167657320616d6769206861733a20656e2c207a685f636e2c2065732c2066722c2070742c2072752c2069642c2064652c206a612c2074722c207a685f686b2c2076692c206b6f2c2069742c2074682c2068692c2075722c2061722c206e6c2c20626effffffff0000ffffffff
+< error {mode="" error="known and learning must each be one of the languages amgi has: en, zh_cn, es, fr, pt, ru, id, de, ja, tr, zh_hk, vi, ko, it, th, hi, ur, ar, nl, bn, pl" notStarted=false dailyCap=false}
+< bytes 414d57320009970000006b6e6f776e20616e64206c6561726e696e67206d7573742065616368206265206f6e65206f6620746865206c616e67756167657320616d6769206861733a20656e2c207a685f636e2c2065732c2066722c2070742c2072752c2069642c2064652c206a612c2074722c207a685f686b2c2076692c206b6f2c2069742c2074682c2068692c2075722c2061722c206e6c2c20626e2c20706cffffffff0000ffffffff
 == s11 set languages, the same code twice
 > PUT /api/anki/decks/10000007/languages
 < 400 content-type=application/x-amgi-wire cache-control=no-store
@@ -1524,8 +1524,8 @@
 == s11 set languages, no codes
 > PUT /api/anki/decks/10000007/languages
 < 400 content-type=application/x-amgi-wire cache-control=no-store
-< error {mode="" error="known and learning must each be one of the languages amgi has: en, zh_cn, es, fr, pt, ru, id, de, ja, tr, zh_hk, vi, ko, it, th, hi, ur, ar, nl, bn" notStarted=false dailyCap=false}
-< bytes 414d57320009930000006b6e6f776e20616e64206c6561726e696e67206d7573742065616368206265206f6e65206f6620746865206c616e67756167657320616d6769206861733a20656e2c207a685f636e2c2065732c2066722c2070742c2072752c2069642c2064652c206a612c2074722c207a685f686b2c2076692c206b6f2c2069742c2074682c2068692c2075722c2061722c206e6c2c20626effffffff0000ffffffff
+< error {mode="" error="known and learning must each be one of the languages amgi has: en, zh_cn, es, fr, pt, ru, id, de, ja, tr, zh_hk, vi, ko, it, th, hi, ur, ar, nl, bn, pl" notStarted=false dailyCap=false}
+< bytes 414d57320009970000006b6e6f776e20616e64206c6561726e696e67206d7573742065616368206265206f6e65206f6620746865206c616e67756167657320616d6769206861733a20656e2c207a685f636e2c2065732c2066722c2070742c2072752c2069642c2064652c206a612c2074722c207a685f686b2c2076692c206b6f2c2069742c2074682c2068692c2075722c2061722c206e6c2c20626e2c20706cffffffff0000ffffffff
 == s11 set languages of a deck not there
 > PUT /api/anki/decks/999/languages
 < 404 content-type=application/x-amgi-wire cache-control=no-store
