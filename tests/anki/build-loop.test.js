@@ -158,7 +158,8 @@ test('Anki will see the stylesheet as a used media file', () => {
 
 test('the question side cannot show the answer, because it never renders it', () => {
     const fields = [...front.matchAll(/\{\{([^}#/^]+)\}\}/g)].map((match) => match[1].trim());
-    assert.deepEqual(fields, ['CueAudio'], 'the front template may only render the cue audio');
+    // The language is the one other thing it renders: which language to answer in, not the answer.
+    assert.deepEqual(fields, ['text:Language', 'CueAudio'], 'the front template may only render the language and the cue audio');
     assert.match(front, /data-amgi-side="front"/);
 });
 

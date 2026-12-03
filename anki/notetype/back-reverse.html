@@ -12,7 +12,11 @@
         <canvas class="amgi-visualizer" data-amgi-visualizer aria-hidden="true"></canvas>
     </div>
 
-    <div class="amgi-text amgi-text-target">{{Cue}}</div>
+    <!-- The language of this card's back, the one the learner already knows:
+         no field of the note holds it yet, so it is empty, and the phrase in it
+         gets no lang. See anki-loop.js's applyLanguage. -->
+    <span hidden data-amgi-back-language></span>
+    <div class="amgi-text amgi-text-target" data-amgi-in-back-language>{{Cue}}</div>
     <div class="amgi-text amgi-text-cue" lang="{{Language}}">{{Target}}</div>
     {{#Notes}}<div class="amgi-text amgi-text-notes">{{Notes}}</div>{{/Notes}}
 

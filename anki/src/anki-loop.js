@@ -378,7 +378,7 @@ function forgetRecording() {
 //      ended - is a separate decision from the colour-matching above, and
 //      deliberately not "the existing --amgi-color-neutral" nor a countdown
 //      back to nothing: stop() now repaints the ring in whichever source's
-//      colour last drew it (see `lastColor`), rather than clearing to a
+//      colour last drew it (see `tween`), rather than clearing to a
 //      blank patch, once a real source has genuinely engaged this canvas at
 //      least once - so "the cue clip just ended, the mic hasn't opened yet"
 //      or "the native audio finished, the card is just sitting there
@@ -518,16 +518,157 @@ function bandsFor(width) {
     return Math.max(MIN_BANDS, Math.min(MAX_BANDS, Math.round(width / BAND_PX) || MIN_BANDS));
 }
 
-// How much of its full height a cap sheds each frame. The owner chose this
-// speed ("fast") against a synthetic test signal and then confirmed it
-// against two real clips, which is worth recording because the two signals
-// disagree: a smooth synthetic swell never separates the cap from the body,
-// while real speech collapses the body to the floor between words and leaves
-// the cap visibly hanging above nothing for a moment. That gap is the
-// intended behaviour at this speed, not a bug to tune away - it is what
-// makes a pause in the sentence legible. At 60fps this empties a full-height
-// cap in about half a second.
-var CAP_FALL = 0.032;
+// The ridge's motion: the "steadied ridge" the owner picked (design A of the
+// card's design rounds). Everything runs on time, not on frames: each frame
+// steps by the seconds since the last one, so the ridge moves the same at 30,
+// 60 or 120 frames a second. A frame further apart than MAX_STEP (a hidden
+// window, a stalled frame) is stepped as MAX_STEP, so a pause never comes
+// back as a jump.
+//
+// A band rises toward what it hears with time constant ATTACK, and falls with
+// time constant RELEASE, but never faster than MAX_FALL of the strip's full
+// height a second: a clip that ends, or a source that changes, never drops the
+// ridge to the floor at once, it glides down. The cap over each band holds
+// its peak CAP_HOLD seconds and then sheds CAP_FALL a second, which leaves it
+// hanging over a pause in the sentence for a moment - what makes the pause
+// legible. LEVEL_* are the same rule for the loudness that sets the body's
+// opacity.
+//
+// DROPOUT: an analyser read that comes back all zeros for up to this long is
+// a dropout (a source switching over, a buffer not filled yet), not silence,
+// and the last real read is held through it.
+//
+// COLOUR_MS: a change of source eases from the colour on screen to the new
+// one in OKLCH over this long, rather than snapping.
+var RIDGE = {
+    MAX_STEP: 0.05,
+    ATTACK: 0.04,
+    RELEASE: 0.22,
+    MAX_FALL: 1.6,
+    CAP_HOLD: 0.12,
+    CAP_FALL: 0.9,
+    LEVEL_ATTACK: 0.06,
+    LEVEL_RELEASE: 0.4,
+    LEVEL_MAX_FALL: 1.2,
+    DROPOUT: 0.06,
+    COLOUR_MS: 450,
+    // Below this every value is at rest, the loop paints the resting frame and stops.
+    REST: 0.002,
+};
+
+/**
+ * One value's step toward its target over dt seconds: up with time constant
+ * `attack`, down with `release` and never by more than maxFall * dt.
+ */
+function approach(value, target, dt, attack, release, maxFall) {
+    if (target > value) return value + (target - value) * (1 - Math.exp(-dt / attack));
+    var eased = value + (target - value) * (1 - Math.exp(-dt / release));
+    return Math.max(eased, value - maxFall * dt);
+}
+
+/**
+ * The same values at a new band count, read off the old ones as a line, so a
+ * window resized mid-clip keeps the ridge's shape instead of restarting it
+ * from the floor.
+ */
+function resample(values, count) {
+    if (values.length === count) return values;
+    var out = new Array(count);
+    for (var i = 0; i < count; i++) {
+        if (!values.length) {
+            out[i] = 0;
+            continue;
+        }
+        var pos = count > 1 ? (i * (values.length - 1)) / (count - 1) : 0;
+        var a = Math.floor(pos);
+        var b = Math.min(values.length - 1, a + 1);
+        out[i] = values[a] + (values[b] - values[a]) * (pos - a);
+    }
+    return out;
+}
+
+// ---- colour in OKLCH ---------------------------------------------------------
+//
+// A tween between two source colours in sRGB passes through a muddy grey
+// (blue to amber crosses brown); in OKLCH lightness, chroma and hue each move
+// on their own and the hue takes the shorter way round, so the colours in
+// between stay as vivid as the two ends. The matrices are OKLab's own
+// (Bjorn Ottosson, 2020).
+
+function srgbToLinear(c) {
+    return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+}
+
+function linearToSrgb(c) {
+    return c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055;
+}
+
+/** [r, g, b] in 0..255 to [L, C, h], h in degrees. */
+function toOklch(rgb) {
+    var r = srgbToLinear(rgb[0] / 255);
+    var g = srgbToLinear(rgb[1] / 255);
+    var b = srgbToLinear(rgb[2] / 255);
+    var l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+    var m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+    var s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+    var L = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s;
+    var A = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
+    var B = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
+    return [L, Math.sqrt(A * A + B * B), (Math.atan2(B, A) * 180) / Math.PI];
+}
+
+/** [L, C, h] to a CSS rgb() colour, clamped into sRGB. */
+function fromOklch(lch) {
+    var A = lch[1] * Math.cos((lch[2] * Math.PI) / 180);
+    var B = lch[1] * Math.sin((lch[2] * Math.PI) / 180);
+    var l = Math.pow(lch[0] + 0.3963377774 * A + 0.2158037573 * B, 3);
+    var m = Math.pow(lch[0] - 0.1055613458 * A - 0.0638541728 * B, 3);
+    var s = Math.pow(lch[0] - 0.0894841775 * A - 1.291485548 * B, 3);
+    var rgb = [
+        4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+        -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+        -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
+    ];
+    for (var i = 0; i < 3; i++) {
+        rgb[i] = Math.round(255 * Math.max(0, Math.min(1, linearToSrgb(rgb[i]))));
+    }
+    return 'rgb(' + rgb.join(', ') + ')';
+}
+
+/**
+ * Eases from the colour on screen to the last colour asked for, in OKLCH,
+ * along the shorter hue arc, on a smoothstep curve over RIDGE.COLOUR_MS. A
+ * new target mid-way starts from wherever the colour has got to, so a quick
+ * change of source never snaps back first. `now` is the frame's timestamp in
+ * milliseconds; a tween starts at the first frame after its target is set.
+ */
+function colourTween(start) {
+    var cur = start;
+    var from = start;
+    var to = start;
+    var t0 = 0;
+    var progress = 1;
+    return {
+        target: function (lch) {
+            if (lch[0] === to[0] && lch[1] === to[1] && lch[2] === to[2]) return;
+            from = cur;
+            to = lch;
+            t0 = null;
+            progress = 0;
+        },
+        at: function (now) {
+            if (t0 === null) t0 = now;
+            progress = Math.max(0, Math.min(1, (now - t0) / RIDGE.COLOUR_MS));
+            var k = progress * progress * (3 - 2 * progress);
+            var dh = ((((to[2] - from[2]) % 360) + 540) % 360) - 180;
+            cur = [from[0] + (to[0] - from[0]) * k, from[1] + (to[1] - from[1]) * k, from[2] + dh * k];
+            return fromOklch(cur);
+        },
+        moving: function () {
+            return progress < 1;
+        },
+    };
+}
 
 // The cap's own thickness, and the height the body keeps when a band is
 // completely silent, both in CSS pixels. The baseline is what stops the card
@@ -536,7 +677,6 @@ var CAP_FALL = 0.032;
 var CAP_THICKNESS = 1.5;
 var BASELINE_HEIGHT = 2;
 
-
 /**
  * Builds the controller anki-loop.js drives during playback and while the mic
  * is open. Every method is a no-op when the card can't support this - no
@@ -544,7 +684,14 @@ var BASELINE_HEIGHT = 2;
  * caller never needs to check first.
  */
 function createVisualizer(root) {
-    var noop = { draw: function () {}, stop: function () {} };
+    var noop = {
+        draw: function () {},
+        stop: function () {},
+        dispose: function () {},
+        levels: function () {
+            return null;
+        },
+    };
     if (typeof globalThis.requestAnimationFrame !== 'function') return noop;
 
     var canvas = attr(root, 'data-amgi-visualizer');
@@ -565,13 +712,29 @@ function createVisualizer(root) {
     var rafId = null;
     var timeBuffer = null;
     var freqBuffer = null;
-    var barState = null;
-    var peakState = null;
-    // The colour the last real draw() call used, so stop() can leave the ring
-    // in that colour instead of clearing it - see the file header comment for
-    // why this is deliberately not --amgi-color-neutral. Stays null until a
-    // genuine source has engaged the canvas at least once.
-    var lastColor = null;
+
+    // The ridge's state, for as long as this side of the card is up. Nothing
+    // here is reset when the source changes or stops: draw() only swaps the
+    // analyser and sets a new colour target, and stop() only detaches the
+    // analyser, so every band glides from where it is to where the next
+    // source puts it (see RIDGE).
+    var analyser = null; // the source being drawn, or null once stop() has detached it
+    var kind = null;
+    var bars = [];
+    var peaks = [];
+    var holds = [];
+    var level = 0;
+    var lastTargets = null; // the last real read, held through a dropout
+    var zeroFor = 0; // seconds of all-zero reads in a row
+    var clock = 0; // seconds of ridge time: the sum of every frame's step
+    var lastFrameAt = null; // the last frame's timestamp, null while the loop is idle
+    // The colour on screen, eased between sources. Null until a real source
+    // has engaged the canvas at least once; from then on stop() leaves the
+    // resting baseline in the last source's colour instead of clearing it -
+    // see the file header comment for why this is deliberately not
+    // --amgi-color-neutral.
+    var tween = null;
+    var lchByColor = {};
 
     function sizeFor() {
         var dpr = globalThis.devicePixelRatio || 1;
@@ -588,22 +751,59 @@ function createVisualizer(root) {
         return { width: width, height: height };
     }
 
-    function stop() {
-        if (rafId) cancelAnimationFrame(rafId);
-        rafId = null;
+    /** A CSS colour as OKLCH, read through the canvas, which normalises any CSS colour to #rrggbb. */
+    function lchFor(color) {
+        if (lchByColor[color]) return lchByColor[color];
+        var saved = ctx.fillStyle;
+        ctx.fillStyle = '#000000';
+        ctx.fillStyle = color;
+        var hex = /^#([0-9a-f]{6})$/i.exec(ctx.fillStyle);
+        ctx.fillStyle = saved;
+        var n = hex ? parseInt(hex[1], 16) : 0x8c96a3;
+        lchByColor[color] = toOklch([(n >> 16) & 255, (n >> 8) & 255, n & 255]);
+        return lchByColor[color];
+    }
+
+    function colorOf(which) {
+        // An audio source this file doesn't recognise still gets drawn, just in
+        // the neutral colour - a cosmetic feature is never a reason to throw.
+        return colors[which] || colors.neutral;
+    }
+
+    /** The resting baseline, in the colour of the source that last drew here. */
+    function paintRest(color) {
         var size = sizeFor();
-        // Once a real source has genuinely drawn here, leave the resting
-        // baseline on screen in that source's own colour rather than clearing it
-        // - see the file header comment for why this is a deliberate choice, not
-        // a fallback.
-        // Before that has ever happened, size.width/height come back 0 (the
-        // canvas is still at its untouched default), so this falls through to
-        // the plain clear below exactly as it always has.
-        if (lastColor && size.width && size.height) {
-            paint(size, lastColor, 0, null, null);
+        if (size.width && size.height) paint(size, color, 0, null, null);
+    }
+
+    /**
+     * Detaches `which`, or whatever is being drawn when it is not given: every
+     * band's target becomes 0 and the ridge falls on its own rule (RIDGE) to
+     * the resting baseline, which stays on screen in that source's colour.
+     *
+     * A stop for a source that is no longer the one drawn changes nothing.
+     * That is the ordinary case on a replay: the clip it cuts off fires its
+     * pause event only after the replay's own draw() has run, and taking that
+     * as "stop" froze the ridge for the clip that had just started.
+     */
+    function stop(which) {
+        if (which && which !== analyser) return;
+        analyser = null;
+        // Nothing has drawn here yet: the canvas is untouched and stays that way.
+        if (!tween) return;
+        if (reducedMotionPreferred()) {
+            paintRest(colorOf(kind));
             return;
         }
-        ctx.clearRect(0, 0, size.width || canvas.width, size.height || canvas.height);
+        run();
+    }
+
+    /** Ends the loop at once: this side of the card has been replaced. */
+    function dispose() {
+        analyser = null;
+        if (rafId) cancelAnimationFrame(rafId);
+        rafId = null;
+        lastFrameAt = null;
     }
 
     /**
@@ -784,22 +984,119 @@ function createVisualizer(root) {
         ctx.globalAlpha = 1;
     }
 
-    /** @param {AnalyserNode|null} analyser @param {'cue'|'you'|'native'} kind */
-    function draw(analyser, kind) {
-        if (rafId) {
-            cancelAnimationFrame(rafId);
-            rafId = null;
+    /**
+     * One step of the ridge's state toward this frame's read, dt seconds on.
+     * `targets` is barLevels() output, or all zeros once stop() has detached
+     * the analyser.
+     */
+    function step(targets, raw, dt) {
+        var n = targets.length;
+        var sum = 0;
+        for (var i = 0; i < n; i++) sum += targets[i];
+        if (sum === 0 && lastTargets && lastTargets.length === n && zeroFor < RIDGE.DROPOUT) {
+            zeroFor += dt;
+            targets = lastTargets;
+        } else {
+            zeroFor = sum === 0 ? zeroFor + dt : 0;
+            lastTargets = targets.slice();
         }
-        if (!analyser || typeof analyser.getFloatTimeDomainData !== 'function') {
+        // Recomputed every frame rather than once, because the card is
+        // resizable: Anki's window can be dragged wider mid-review, and a
+        // strip that kept the old count would either stretch its bands or
+        // leave a gap at the edge.
+        bars = resample(bars, n);
+        peaks = resample(peaks, n);
+        holds = resample(holds, n);
+        for (var k = 0; k < n; k++) {
+            bars[k] = approach(bars[k], targets[k], dt, RIDGE.ATTACK, RIDGE.RELEASE, RIDGE.MAX_FALL);
+            // The cap is not eased on the way up: it exists to record the
+            // loudest instant the band reached, so easing it would make it
+            // record something quieter than what happened.
+            if (bars[k] >= peaks[k]) {
+                peaks[k] = bars[k];
+                holds[k] = RIDGE.CAP_HOLD;
+            } else if (holds[k] > 0) {
+                holds[k] -= dt;
+            } else {
+                peaks[k] = Math.max(bars[k], peaks[k] - RIDGE.CAP_FALL * dt);
+            }
+        }
+        level = approach(level, raw, dt, RIDGE.LEVEL_ATTACK, RIDGE.LEVEL_RELEASE, RIDGE.LEVEL_MAX_FALL);
+    }
+
+    function atRest() {
+        if (level >= RIDGE.REST) return false;
+        for (var i = 0; i < bars.length; i++) {
+            if (bars[i] >= RIDGE.REST || peaks[i] >= RIDGE.REST) return false;
+        }
+        return true;
+    }
+
+    /**
+     * The one loop: a frame per requestAnimationFrame while a source is
+     * attached, and after stop() until every value has fallen to rest, when it
+     * paints the resting baseline and ends.
+     */
+    function frame(now) {
+        rafId = null;
+        // A side of the card that has been replaced: nothing left to draw on.
+        if (!canvas.isConnected) {
+            lastFrameAt = null;
+            return;
+        }
+        var size = sizeFor();
+        if (!size.width || !size.height) {
+            lastFrameAt = null;
+            rafId = requestAnimationFrame(frame);
+            return;
+        }
+        var dt = lastFrameAt === null ? 1 / 60 : Math.max(0, Math.min(RIDGE.MAX_STEP, (now - lastFrameAt) / 1000));
+        lastFrameAt = now;
+        clock += dt;
+
+        var count = bandsFor(size.width);
+        var targets = null;
+        var raw = 0;
+        if (analyser) {
+            raw = levelNow(analyser);
+            targets = raw === null ? null : barLevels(analyser, count);
+            // A source that can no longer be read is a source that has stopped.
+            if (!targets) {
+                analyser = null;
+                raw = 0;
+            }
+        }
+        if (!targets) targets = new Array(count).fill(0);
+        step(targets, raw, dt);
+
+        var color = tween.at(now);
+        if (!analyser && atRest() && !tween.moving()) {
+            paint(size, color, 0, null, null);
+            lastFrameAt = null;
+            return;
+        }
+        paint(size, color, level, bars, peaks);
+        rafId = requestAnimationFrame(frame);
+    }
+
+    function run() {
+        if (!rafId) rafId = requestAnimationFrame(frame);
+    }
+
+    /**
+     * Draws `next` from now on, in its source's colour. The ridge carries on
+     * from where it is: only the analyser and the colour's target change.
+     *
+     * @param {AnalyserNode|null} next @param {'cue'|'you'|'native'} nextKind
+     */
+    function draw(next, nextKind) {
+        if (!next || typeof next.getFloatTimeDomainData !== 'function') {
             stop();
             return;
         }
-        // An audio source this file doesn't recognise still gets drawn, just in
-        // the neutral colour - a cosmetic feature is never a reason to throw.
-        var color = colors[kind] || colors.neutral;
-        // Recorded so stop() can leave the baseline in this colour instead of
-        // clearing it once this source ends - see the file header comment.
-        lastColor = color;
+        analyser = next;
+        kind = nextKind;
+        var color = colorOf(kind);
 
         if (reducedMotionPreferred()) {
             // The resting baseline instead of nothing: reduced motion should mean
@@ -809,66 +1106,27 @@ function createVisualizer(root) {
             // taken out - and since the baseline is the same thing a silent room
             // shows anyway, this still frame is not a degraded version of the
             // normal one, it is one real state of it.
+            if (!tween) tween = colourTween(lchFor(color));
             var still = sizeFor();
             if (still.width && still.height) paint(still, color, 0.12, null, null);
             return;
         }
 
-        var level = 0;
-        barState = null;
-        peakState = null;
-
-        function frame() {
-            var size = sizeFor();
-            if (!size.width || !size.height) {
-                rafId = requestAnimationFrame(frame);
-                return;
-            }
-            var raw = levelNow(analyser);
-            if (raw === null) {
-                stop();
-                return;
-            }
-            // Fast attack, slow release: the visualizer's opacity should jump to a
-            // loud syllable at once but ease back down between words, not flicker
-            // on every dip.
-            level += (raw - level) * (raw > level ? 0.6 : 0.15);
-
-            // Recomputed every frame rather than once, because the card is
-            // resizable: Anki's window can be dragged wider mid-review, and a
-            // strip that kept the old count would either stretch its bands or
-            // leave a gap at the edge. A change in count restarts the smoothing
-            // from silence, which is correct - the old values described bands
-            // that no longer exist.
-            var count = bandsFor(size.width);
-            if (!barState || barState.length !== count) {
-                barState = new Array(count).fill(0);
-                peakState = new Array(count).fill(0);
-            }
-
-            var rawBars = barLevels(analyser, count);
-            if (rawBars) {
-                for (var i = 0; i < count; i++) {
-                    var b = rawBars[i];
-                    // The body is smoothed both ways; the cap is not smoothed at all
-                    // on the way up. A cap exists to record the loudest instant the
-                    // band actually reached, so easing it upward would make it record
-                    // something quieter than what happened, which is the one thing it
-                    // is for. Downward it ignores the body's release entirely and
-                    // sheds CAP_FALL a frame - see CAP_FALL for why that speed.
-                    barState[i] += (b - barState[i]) * (b > barState[i] ? 0.6 : 0.2);
-                    peakState[i] = Math.max(barState[i], peakState[i] - CAP_FALL);
-                }
-            }
-
-            paint(size, color, level, barState, peakState);
-            rafId = requestAnimationFrame(frame);
-        }
-
-        rafId = requestAnimationFrame(frame);
+        if (tween) tween.target(lchFor(color));
+        else tween = colourTween(lchFor(color));
+        run();
     }
 
-    return { draw: draw, stop: stop };
+    /**
+     * What the ridge holds right now, for tests/e2e/anki/drive.js: the time
+     * the ridge has run (`t`, seconds), each band's value, and which source,
+     * if any, is attached.
+     */
+    function levels() {
+        return { t: clock, bars: bars.slice(), live: !!analyser, kind: kind };
+    }
+
+    return { draw: draw, stop: stop, dispose: dispose, levels: levels };
 }
 
 /**
@@ -962,13 +1220,16 @@ function beginVisualizing(element, kind) {
     if (!context || !store.visualizer) return function () {};
 
     var stopped = false;
+    // The analyser this clip is drawn through, once it is: a stop names it, so
+    // the end of a clip a replay has cut off cannot stop the replay's drawing.
+    var drawn = null;
     function stop() {
         if (stopped) return;
         stopped = true;
         element.removeEventListener('ended', stop);
         element.removeEventListener('error', stop);
         element.removeEventListener('pause', stop);
-        store.visualizer.stop();
+        if (drawn && store.visualizer) store.visualizer.stop(drawn);
     }
     // Listening from the start, not only once the graph is attached below,
     // is what stops a short clip that ends before a slow-to-resume context
@@ -991,7 +1252,8 @@ function beginVisualizing(element, kind) {
         function () {
             if (stopped || context.state !== 'running') return;
             var analyser = attachVisualizerSource(context, element);
-            if (!analyser) return;
+            if (!analyser || !store.visualizer) return;
+            drawn = analyser;
             store.visualizer.draw(analyser, kind);
         },
         function () {
@@ -1002,11 +1264,78 @@ function beginVisualizing(element, kind) {
     return stop;
 }
 
+// ---- the answer side's language ---------------------------------------------
+//
+// The front tells the learner which language to answer in ("Speak the
+// translation in 한국어"), naming it in that language, as a learner of it
+// would expect to see it. Every template carries the code of the language on
+// its card's BACK in one hidden [data-amgi-back-language] span, and this file
+// reads the language from there and nowhere else: front.html and back.html
+// fill it from the note's Language field, and the reversed templates leave it
+// empty, so the reversed card names no language until the note holds the one
+// the learner already knows.
+//
+// The Language field holds amgi's own codes, the ones ui/wire/lang.c lists,
+// and two of them are not BCP-47 tags (zh_cn, zh_hk). AMGI_LANGUAGES, which
+// build-loop.sh generates from lang.c, names every one of them; a code typed
+// by hand goes to Intl.DisplayNames, and then is shown as written.
+
+/** The code of the language on this card's back, or '' when the template carries none. */
+function cardLanguage(root) {
+    var el = attr(root, 'data-amgi-back-language');
+    return el ? el.textContent.replace(/\s+/g, ' ').trim() : '';
+}
+
+/** A code as a valid BCP-47 tag, `_` read as `-` (zh_cn is zh-CN), or '' when it is not one. */
+function languageTag(code) {
+    if (!code) return '';
+    try {
+        return Intl.getCanonicalLocales(code.replace(/_/g, '-'))[0] || '';
+    } catch (error) {
+        return '';
+    }
+}
+
+/** A code's name in its own language: 한국어 for ko, 中文 for zh_cn, Français for fr. */
+function languageName(code) {
+    if (!code) return '';
+    if (Object.prototype.hasOwnProperty.call(AMGI_LANGUAGES, code)) return AMGI_LANGUAGES[code];
+    var tag = languageTag(code);
+    if (!tag) return code;
+    try {
+        var name = new Intl.DisplayNames([tag], { type: 'language' }).of(tag);
+        if (!name || name === tag) return code;
+        // Intl gives "français" and "español"; in an English sentence it is a name.
+        return name.charAt(0).toLocaleUpperCase(tag) + name.slice(1);
+    } catch (error) {
+        return code;
+    }
+}
+
+/**
+ * Sets `lang` on every [data-amgi-in-back-language] element, the text written
+ * in the back's language, from the code the template carries, and takes it
+ * off when there is none. Done here rather than as lang="{{Language}}" in the
+ * template, which wrote amgi's codes as they are: lang="zh_cn" is not a tag
+ * at all, and matches no :lang(zh) rule.
+ */
+function applyLanguage(root) {
+    var tag = languageTag(cardLanguage(root));
+    var els = root.querySelectorAll('[data-amgi-in-back-language]');
+    for (var i = 0; i < els.length; i++) {
+        if (tag) els[i].setAttribute('lang', tag);
+        else els[i].removeAttribute('lang');
+    }
+}
+
+// ---- the status line ---------------------------------------------------------
+
 // Three small glyphs, one per family of phase, so the status line carries an
-// icon as well as text - the biggest visual event on the card is now the
-// phase changing, not a flicker in the corner. currentColor means each just
-// follows the status text's own colour; aria-hidden because the text next to
-// them already says the same thing to a screen reader.
+// icon as well as text. currentColor means each just follows the status
+// text's own colour; aria-hidden because the text next to them already says
+// the same thing to a screen reader. While the microphone is open the mic
+// glyph sits in a red badge with a ring pulsing out of it (_amgi-loop.css),
+// the one mark on the card that means "recording".
 var AMGI_STATUS_ICON = {
     speaker:
         '<svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/></svg>',
@@ -1016,33 +1345,51 @@ var AMGI_STATUS_ICON = {
         '<svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4 4 10-10"/></svg>',
 };
 
-// The prompt-phase line is the fix for a first-time learner's real question
-// ("wait, is my mic about to turn on?"): it says so before the mic opens,
-// while the audio actually playing at that moment is CueAudio - the
-// gloss/translation clip (see anki/README.md's field table) - not the target
-// phrase, so "the translation" in the owner's own wording is accurate here.
-// `recording`, where set, is both the flag and the text .amgi-status-recording
-// shows (see makeUi below) - it is only ever true for PHASE.LISTENING, which
-// reviewLoop.mjs only reaches once openMic() has resolved with a live stream,
-// so the callout it drives is never lying about the mic being open.
+// Where a status line names the answer side's language: " in 한국어", or
+// nothing at all when the card names none ("Speak the translation").
+var IN_LANGUAGE = {};
+
+// Each phase's line, and the quieter hint under it. On the reversed card the
+// cue is the phrase in the language being learned, so the prompt line says
+// "the phrase" on both directions.
 var AMGI_STATUS = {
-    prompt: { text: "Listen to the translation, then we'll record your voice.", icon: 'speaker' },
-    'requesting-mic': { text: 'Asking for the microphone...', icon: 'mic' },
-    listening: { text: "Stop talking when you're done.", icon: 'mic', recording: 'Now recording your voice.' },
-    waiting: { text: "Press space when you're done.", icon: 'tick' },
-    answer: { text: 'How did you do?', icon: 'tick' },
-    idle: { text: '', icon: null },
+    prompt: { line: ['Listen to the phrase, then say it', IN_LANGUAGE], icon: 'speaker' },
+    'requesting-mic': { line: ['Asking for the microphone...'], icon: 'mic' },
+    listening: { line: ['Speak the translation', IN_LANGUAGE], hint: "Stop talking when you're done", icon: 'mic' },
+    waiting: { line: ['Say it', IN_LANGUAGE, ', then press space.'], icon: null },
+    answer: { line: ['How did you do?'], icon: 'tick' },
+    idle: { line: [], icon: null },
 };
 
-// What the "Done speaking" / "Skip" button says and does changes with the
-// phase (see bootFront's revealButton wiring below); this is its label half.
+// The one button that moves the turn on, and what it says in each phase it
+// is shown in. While the cue plays there is no button at all: the line above
+// says what is about to happen, and space still skips the cue.
 var AMGI_REVEAL_LABEL = {
-    prompt: 'Skip',
     'requesting-mic': 'One moment...',
     listening: 'Done speaking',
     waiting: 'Show answer',
-    idle: 'Skip',
 };
+
+/** Writes a status line's parts into `el`, the language as its own name in a span of its own `lang`. */
+function writeLine(el, parts, code) {
+    if (!el) return;
+    el.textContent = '';
+    var name = languageName(code);
+    for (var i = 0; i < parts.length; i++) {
+        if (parts[i] !== IN_LANGUAGE) {
+            el.appendChild(document.createTextNode(parts[i]));
+            continue;
+        }
+        if (!name) continue;
+        el.appendChild(document.createTextNode(' in '));
+        var span = document.createElement('span');
+        span.className = 'amgi-language-name';
+        var tag = languageTag(code);
+        if (tag) span.setAttribute('lang', tag);
+        span.textContent = name;
+        el.appendChild(span);
+    }
+}
 
 /** The bits of the card the loop talks to, all optional so a trimmed-down
  * template degrades into a plainer card rather than an exception. */
@@ -1050,13 +1397,13 @@ function makeUi(root) {
     var status = attr(root, 'data-amgi-status');
     var statusIcon = attr(root, 'data-amgi-status-icon');
     var statusText = attr(root, 'data-amgi-status-text');
-    var statusRecording = attr(root, 'data-amgi-status-recording');
-    var statusRecordingText = attr(root, 'data-amgi-status-recording-text');
+    var statusHint = attr(root, 'data-amgi-status-hint');
     var note = attr(root, 'data-amgi-note');
     var playButton = action(root, 'play');
     var playHandler = null;
     var revealLabel = attr(root, 'data-amgi-reveal-label');
     var revealButton = action(root, 'reveal');
+    var language = cardLanguage(root);
 
     if (playButton) {
         playButton.addEventListener('click', function () {
@@ -1071,16 +1418,18 @@ function makeUi(root) {
             var info = AMGI_STATUS[phase] || AMGI_STATUS.idle;
             // status/statusText fall back to the same element when a trimmed-down
             // template has no separate icon/text spans (see front.html/back.html).
-            setText(statusText || status, info.text);
+            writeLine(statusText || status, info.line, language);
             if (statusIcon) statusIcon.innerHTML = (info.icon && AMGI_STATUS_ICON[info.icon]) || '';
-            // The dot is aria-hidden (decorative); this text is what actually
-            // reaches a screen reader, and both live inside .amgi-status's own
-            // role="status"/aria-live region, so hiding/showing this element is
-            // enough to be announced - no separate live region needed for it.
-            if (statusRecordingText) setText(statusRecordingText, info.recording || '');
-            if (statusRecording) show(statusRecording, !!info.recording);
-            if (revealLabel) setText(revealLabel, AMGI_REVEAL_LABEL[phase] || AMGI_REVEAL_LABEL.idle);
-            if (revealButton) revealButton.disabled = phase === 'requesting-mic';
+            if (statusHint) {
+                setText(statusHint, info.hint || '');
+                show(statusHint, !!info.hint);
+            }
+            var label = AMGI_REVEAL_LABEL[phase];
+            if (revealLabel && label) setText(revealLabel, label);
+            if (revealButton) {
+                show(revealButton, !!label);
+                revealButton.disabled = phase === 'requesting-mic';
+            }
         },
         note: function (text) {
             setText(note, text || '');
@@ -1137,7 +1486,7 @@ function bootFront(root) {
                 store.visualizer.draw(stop.analyser, 'you');
             }
             return function () {
-                if (store.visualizer) store.visualizer.stop();
+                if (store.visualizer) store.visualizer.stop(stop.analyser);
                 stop();
             };
         },
@@ -1216,6 +1565,7 @@ function bootFront(root) {
 }
 
 function bootBack(root, harvested) {
+    applyLanguage(root);
     var ui = makeUi(root);
     store.visualizer = createVisualizer(root);
     var native = resolveAudio(attr(root, 'data-amgi-target-audio'));
@@ -1397,11 +1747,10 @@ function boot() {
     // learner said is not less worth replaying because Anki's shortcut got to
     // the keypress first.
     var harvested = store.stream ? stopMicrophone() : null;
-    // Likewise its visualizer: otherwise a stray requestAnimationFrame loop
-    // from a render this one replaces keeps drawing into a detached canvas
-    // forever, since nothing else would ever call its stop().
+    // Likewise its visualizer: its loop ends here, at once, rather than
+    // easing a ridge down on a canvas that has left the page.
     if (store.visualizer) {
-        store.visualizer.stop();
+        store.visualizer.dispose();
         store.visualizer = null;
     }
 
@@ -1437,6 +1786,8 @@ globalThis.amgiLoop = {
     boot: boot,
     createReviewLoop: createReviewLoop,
     detectSpeechEnd: detectSpeechEnd,
+    languageName: languageName,
+    languageTag: languageTag,
     PHASE: PHASE,
     store: store,
 };

@@ -3,9 +3,11 @@
    underscore. It is cosmetic only: nothing here is load-bearing for hiding the
    answer, because the answer is simply not rendered on the question side. */
 
+/* The column runs the card's full width, so the answer side's phrase can be
+   set large and still keep its lines long; the status line, the buttons and
+   the note hold to a 34rem measure of their own (below). */
 .amgi {
     margin: 0 auto;
-    max-width: 34rem;
     /* The card used to sit flush with Anki's own background in whichever
        theme Anki was in; now it is always dark (see styling.css's .card
        comment), so styling.css gives .card its own margin to sit inside
@@ -107,20 +109,18 @@
 
 /* The status line is the hero of the front, not an afterthought: the phase
    changing (prompt playing -> listening -> revealed) is the single biggest
-   visual event on the card, not a 0.95rem caption at 65% opacity that used
-   to look identical to "the loop has hung". Full opacity, no dimming, plus a
-   leading glyph so the same information reaches a glance and a screen reader
-   (role="status"/aria-live on the element itself, in front.html/back.html)
-   at once. */
+   visual event on the card. Full opacity, no dimming, plus a leading glyph so
+   the same information reaches a glance and a screen reader
+   (role="status"/aria-live on the element itself, in front.html) at once. */
 .amgi-status {
     margin: 0;
+    max-width: 34rem;
     display: flex;
     align-items: center;
     justify-content: center;
-    /* The prompt-phase line ("Listen to the translation, then we'll record
-       your voice.") is the longest sentence this element ever holds; flex
-       items don't wrap their text by default (min-width:auto fights it), so
-       without this the line would rather overflow the card than break. */
+    /* Flex items don't wrap their text by default (min-width: auto fights
+       it), so without this a long line would rather overflow the card than
+       break. */
     flex-wrap: wrap;
     gap: 0.5rem;
     font-size: 1.3rem;
@@ -136,15 +136,18 @@
     flex: none;
 }
 
+/* No phase without a glyph keeps an empty slot beside its line. */
+.amgi-status-icon:empty {
+    display: none;
+}
+
 .amgi-status-icon svg {
     display: block;
     width: 100%;
     height: 100%;
 }
 
-/* Holds the recording callout above the phase's own instruction line, so a
-   phase that has both (listening does) reads as two ranked facts rather than
-   one run-on sentence. */
+/* The phase's line, and under it the quieter hint some phases have. */
 .amgi-status-lines {
     display: flex;
     flex-direction: column;
@@ -153,74 +156,90 @@
     min-width: 0;
 }
 
-/* The mic opens itself, with no tap from the learner to explain it, so the
-   moment it is genuinely live gets a callout of its own rather than being
-   folded into the instruction below it: a red dot is the one shape everyone
-   already reads as "you are being recorded", before anyone reads the words
-   next to it, and it does not lean on the visualizer's amber "you" colour to carry
-   that fact - a colour code is not something every viewer reads the same
-   way, or reads at all. Shown for exactly PHASE.LISTENING (see
-   anki-loop.js's AMGI_STATUS) - reviewLoop.mjs's listen() only ever reaches
-   that phase once openMic() has already resolved with a live stream (see
-   anki-loop.js's microphone()), so there is no gap between this appearing
-   and the microphone actually being open, and it is hidden again the instant
-   the phase moves on, which is only once stopMicrophone() has actually
-   stopped the tracks. Colour contrast against the card's #0b0d10: 7.01:1
-   (WCAG AA text needs >=4.5:1; was 5.6:1 against the earlier #202429).
-
-   Found live in real Anki while verifying an unrelated change: the element's
-   own `display: inline-flex` below has the same specificity as the browser's
-   built-in `[hidden] { display: none }` rule, and an author stylesheet beats
-   a user-agent one at equal specificity - so front.html's `hidden` attribute
-   (and every `el.hidden = true` this drives from makeUi's `show()`) was
-   losing that tie-break and the dot rendered on every phase, not just
-   PHASE.LISTENING. The `[hidden]` rule right below raises this selector's
-   own specificity past the plain class rule so hiding actually wins. */
-.amgi-status-recording {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4em;
-    font-size: 1.05rem;
+/* The answer side's language, named in itself (anki-loop.js's writeLine). */
+.amgi-language-name {
     font-weight: 700;
-    color: #ff6b6b;
 }
 
-.amgi-status-recording[hidden] {
+.amgi-status-hint {
+    font-size: 1.05rem;
+    font-weight: 600;
+    opacity: var(--amgi-secondary-opacity);
+}
+
+.amgi-status-hint[hidden] {
     display: none;
 }
 
-.amgi-status-dot {
-    width: 0.6em;
-    height: 0.6em;
+/* While the microphone is open: the instruction set large beside a red
+   microphone badge, whose ring pulses outward. The badge is the one mark on
+   the card that means "recording", and it shows for exactly PHASE.LISTENING,
+   which reviewLoop.mjs only reaches once openMic() has resolved with a live
+   stream and leaves only once closeMic() has stopped it. The words beside it
+   stay white: the instruction is not a warning. */
+.amgi[data-amgi-phase='listening'] .amgi-status {
+    flex-wrap: nowrap;
+    gap: 1rem;
+    text-align: left;
+}
+
+.amgi[data-amgi-phase='listening'] .amgi-status-lines {
+    align-items: flex-start;
+}
+
+.amgi[data-amgi-phase='listening'] .amgi-status-text {
+    font-size: 1.5rem;
+    line-height: 1.3;
+    text-wrap: balance;
+}
+
+.amgi[data-amgi-phase='listening'] .amgi-status-icon {
+    position: relative;
+    width: 2.75rem;
+    height: 2.75rem;
     border-radius: 50%;
-    background: currentColor;
-    flex: none;
+    background: #e5484d;
+    color: #fff;
+    align-items: center;
+    justify-content: center;
+    font-size: 1rem;
+}
+
+.amgi[data-amgi-phase='listening'] .amgi-status-icon svg {
+    width: 1.35rem;
+    height: 1.35rem;
+}
+
+.amgi[data-amgi-phase='listening'] .amgi-status-icon::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    border: 2px solid #ff6b6b;
+    opacity: 0;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-    .amgi-status-dot {
-        animation: amgi-recording-pulse 1.6s ease-in-out infinite;
+    .amgi[data-amgi-phase='listening'] .amgi-status-icon::after {
+        animation: amgi-recording-ring 1.6s ease-out infinite;
     }
 }
 
-@keyframes amgi-recording-pulse {
-    0%,
-    100% {
-        opacity: 1;
+@keyframes amgi-recording-ring {
+    from {
+        transform: scale(1);
+        opacity: 0.9;
     }
-    50% {
-        opacity: 0.4;
+    to {
+        transform: scale(1.75);
+        opacity: 0;
     }
 }
 
-/* Once the callout above is showing, the plain instruction line steps back
-   to secondary weight: "Now recording your voice" is the fact, "stop talking
-   when you're done" is the follow-up, and they should not compete for the
-   same emphasis. */
-.amgi[data-amgi-phase='listening'] [data-amgi-status-text] {
-    font-size: 1rem;
-    font-weight: 500;
-    opacity: var(--amgi-secondary-opacity);
+@media (max-width: 600px) {
+    .amgi[data-amgi-phase='listening'] .amgi-status-text {
+        font-size: 1.3rem;
+    }
 }
 
 /* 28 radial bars touching edge to edge, drawn by anki-loop.js's
@@ -295,11 +314,31 @@
    should show that language biggest. `lang` (set from the note's own
    Language field, see back.html) is what actually protects CJK glyph shapes
    from the platform's own script-guessing; the font stack in styling.css is
-   the fallback for wherever that isn't enough on its own. */
+   the fallback for wherever that isn't enough on its own.
+
+   Large, across the card's width less half a rem a side, so a phrase stays on
+   one line as long as it can, and in balanced lines when it cannot, rather
+   than one long line and a word left alone under it. Korean breaks between
+   words (keep-all), as Korean is written, not inside one; a word longer than
+   the line still breaks rather than overflowing it. */
 .amgi-text-target {
-    font-size: 1.85rem;
+    max-width: calc(100% - 1rem);
+    font-size: 2.35rem;
+    line-height: 1.3;
     font-weight: 700;
     opacity: 1;
+    text-wrap: balance;
+    overflow-wrap: break-word;
+}
+
+.amgi-text-target:lang(ko) {
+    word-break: keep-all;
+}
+
+@media (max-width: 600px) {
+    .amgi-text-target {
+        font-size: 1.75rem;
+    }
 }
 
 /* The gloss/translation line - secondary to the target phrase above it, not
@@ -327,6 +366,13 @@
     justify-content: center;
     align-items: stretch;
     gap: 0.5rem;
+    max-width: 34rem;
+}
+
+/* An empty row (the cue playing, with no button to offer) takes no room, so
+   the status line sits where it will stay once the buttons appear below it. */
+.amgi-actions:not(:has(> :not([hidden]))) {
+    display: none;
 }
 
 .amgi-actions > .amgi-btn {

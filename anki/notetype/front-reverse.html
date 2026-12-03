@@ -22,13 +22,16 @@
     <p class="amgi-status" data-amgi-status role="status" aria-live="polite">
         <span class="amgi-status-icon" data-amgi-status-icon aria-hidden="true"></span>
         <span class="amgi-status-lines">
-            <span class="amgi-status-recording" data-amgi-status-recording hidden>
-                <span class="amgi-status-dot" aria-hidden="true"></span>
-                <span data-amgi-status-recording-text></span>
-            </span>
-            <span data-amgi-status-text>Listen</span>
+            <span class="amgi-status-text" data-amgi-status-text>Listen</span>
+            <span class="amgi-status-hint" data-amgi-status-hint hidden></span>
         </span>
     </p>
+
+    <!-- The language of this card's back, which is the language to answer in,
+         as on the forward card. On this card that is the language the learner
+         already knows, which no field of the note holds yet, so it is empty
+         and the status line names no language ("Speak the translation"). -->
+    <span hidden data-amgi-back-language></span>
 
     <!-- The prompt slot holds the LEARNING language's recording on this card.
          The loop plays whatever is in this slot first and opens the microphone
@@ -47,8 +50,8 @@
         <button type="button" class="amgi-btn amgi-btn-quiet tappable" data-amgi-action="replay-cue" hidden>
             Hear it again
         </button>
-        <button type="button" class="amgi-btn tappable" data-amgi-action="reveal" aria-keyshortcuts="Space Enter">
-            <span data-amgi-reveal-label>Skip</span> <kbd aria-hidden="true">space</kbd>
+        <button type="button" class="amgi-btn tappable" data-amgi-action="reveal" aria-keyshortcuts="Space Enter" hidden>
+            <span data-amgi-reveal-label>Done speaking</span> <kbd aria-hidden="true">space</kbd>
         </button>
     </div>
 
