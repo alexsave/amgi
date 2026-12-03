@@ -32,7 +32,8 @@ anki/
    | `CueAudio` | the audio played first, before the microphone opens, as an HTML media reference | yes |
    | `Target` | the target-language phrase, shown as the hero on the answer side | no |
    | `TargetAudio` | the native audio of the target phrase, played on reveal | yes |
-   | `Language` | a BCP-47 language tag (`ko`, `ja`, ...) for the target phrase's `lang` attribute | no |
+   | `TargetLanguage` | the language of `Target`, as amgi's language code (`ko`, `zh_cn`, ...; the table is `ui/wire/lang.c`); the back side's `lang` attribute on the target phrase | no |
+   | `CueLanguage` | the language of `Cue`, the one you already know, as the same kind of code (`en`, ...) | no |
    | `Notes` | anything extra to show on the answer | no |
 
    Earlier versions of this note type used `Prompt`/`PromptAudio`/`Answer`/`AnswerAudio`.

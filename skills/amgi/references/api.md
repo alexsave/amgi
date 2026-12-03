@@ -90,7 +90,7 @@ A failure is the `error` kind, `{error}`, with a 4xx or 5xx status, except an un
 | `POST /decks` `{name}` | Find or create, parents included |
 | `PATCH /decks/:id` `{name}` | Rename |
 | `PUT /decks/:id/languages` `{known, learning}` | Stores the pair in the deck (its own add-on area in Anki, which syncs): `{mode, id, known, learning}`. Both must be language codes and differ (400 otherwise), the Default deck (id 1) takes one, a deck that is not there is 404 |
-| `POST /decks/:id/languages/detect` | `{mode, id, stored, known, learning, foundBy}`: the deck's pair, or the one found for it. A stored pair is answered as it is (`foundBy` `stored`). Otherwise the server reads the deck's amgi cards (their Language field) and, with a Gemini key, asks one text question; it stores the pair only when certain (`notes` or `gemini`). With `stored` false, `known` and `learning` are only a guess (`""` each when none): choose the pair yourself and `PUT` it. A Gemini failure is not an error here |
+| `POST /decks/:id/languages/detect` | `{mode, id, stored, known, learning, foundBy}`: the deck's pair, or the one found for it. A stored pair is answered as it is (`foundBy` `stored`). Otherwise the server reads the deck's amgi cards (their TargetLanguage field) and, with a Gemini key, asks one text question; it stores the pair only when certain (`notes` or `gemini`). With `stored` false, `known` and `learning` are only a guess (`""` each when none): choose the pair yourself and `PUT` it. A Gemini failure is not an error here |
 | `GET /decks/:id` | `{id, name, subdecks, cards, notes}`: what deleting the deck would take, changing nothing. 404 when it is not there |
 | `DELETE /decks/:id` | Deletes the deck, its subdecks, their cards and the notes left with no card, as Anki's own delete does: `{id, name, decks, cards, notes}`. The Default deck (id 1) is refused (400), since Anki would only empty it; a deck already gone is 404. Ask first, naming what `GET /decks/:id` counted |
 | `GET /notetypes` | `{notetypes: [{id, name, fieldNames, sortFieldIndex}]}` |
@@ -126,13 +126,13 @@ Asking the plan again after the fills finds nothing to do.
 Through the raw API, do what the deck page's paste-many-lines run does (`ui/src/bulk.c`), one phrase at a time:
 
 1. `GET /notetypes` and find `amgi Listening`.
-   Its fields are `Cue`, `CueAudio`, `Target`, `TargetAudio`, `Language`, `Notes`.
+   Its fields are `Cue`, `CueAudio`, `Target`, `TargetAudio`, `TargetLanguage`, `CueLanguage`, `Notes`.
    Find them by name, case-insensitively, never by position: the user may have added fields of their own (`amgi_fields_of` in `ui/src/fields.c`).
    Every note makes two cards: hear the cue and say the target, and the reverse.
 2. `POST /card-text` with the phrase, the deck's id, and `includeCueAudio: true` (the deck's stored pair decides the languages: `GET /decks` shows it, `POST /decks/:id/languages/detect` finds it, `PUT /decks/:id/languages` sets it).
    The reply has `front_text` (known side), `back_text` (learning side), `audio.reference` and `cueAudio.reference`.
    Text and audio come from one call on purpose: for Japanese and Chinese, the reading that steers pronunciation exists only inside it.
-3. Fill `Cue` = `front_text`, `CueAudio` = `cueAudio.reference`, `Target` = `back_text`, `TargetAudio` = `audio.reference`, `Language` = the learning code, and every other field `""`.
+3. Fill `Cue` = `front_text`, `CueAudio` = `cueAudio.reference`, `Target` = `back_text`, `TargetAudio` = `audio.reference`, `TargetLanguage` = the learning code, `CueLanguage` = the known code, and every other field `""`.
 4. Add the notes with `POST /notes/bulk`, with `language` set to the learning code and `learningFieldIndex` to `Target`'s index.
 
 Each clip is transcribed back and judged against the card, and a mismatch is retried with another voice.
