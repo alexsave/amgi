@@ -421,7 +421,7 @@ integrity: ok
 media: 44 files
   Upper.ogg 5 bytes ae03458115429a05
   _amgi-loop.css 18662 bytes 6d982f74c187e336
-  _amgi-loop.js 96366 bytes 3c35948b3ec8df76
+  _amgi-loop.js 96473 bytes b2e3d95f13f5411c
   amgi-0085f4ecdf1c14e1b393.mp3 11565 bytes ae2e12794ef0b2ef
   amgi-017069894c01ffba26f7.mp3 10029 bytes 7dc359faf9deb170
   amgi-0239334aefc25794acf4.mp3 13869 bytes 90e79ae7ebc93261
