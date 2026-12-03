@@ -73,7 +73,7 @@ test('the request for a deck with no pair: the cards\' model, a strict schema, a
     assert.equal(request.kind, 'languages');
     assert.equal(request.model, 'gemini-3.8-flash', 'the model the cards\' text uses');
     const schema = request.body.generationConfig.responseJsonSchema;
-    const codes = ['en', 'zh_cn', 'es', 'fr', 'pt', 'ru', 'id', 'de', 'ja', 'tr', 'zh_hk', 'vi', 'ko', 'it', 'th', 'hi', 'ur', 'ar', 'nl', 'none'];
+    const codes = ['en', 'zh_cn', 'es', 'fr', 'pt', 'ru', 'id', 'de', 'ja', 'tr', 'zh_hk', 'vi', 'ko', 'it', 'th', 'hi', 'ur', 'ar', 'nl', 'bn', 'none'];
     assert.deepEqual(schema.properties.learning.enum, codes);
     assert.deepEqual(schema.properties.known.enum, codes);
     assert.deepEqual(schema.properties.confidence.enum, ['high', 'low']);
