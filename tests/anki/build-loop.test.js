@@ -53,12 +53,14 @@ test('the bundle is a classic script with no module syntax left', () => {
     assert.doesNotThrow(() => new Function(bundle));
 });
 
-// The script reads anki/src relative to where it runs, so a temp directory with fake
-// sources there is a build of whatever a test wants to refuse.
-function buildFake(voice, loop) {
+// The script reads anki/src and ui/wire/lang.c relative to where it runs, so a temp directory
+// with fake sources there is a build of whatever a test wants to refuse.
+function buildFake(voice, loop, langs = read('ui', 'wire', 'lang.c')) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'amgi-loop-'));
     fs.mkdirSync(path.join(dir, 'anki', 'src'), { recursive: true });
     fs.mkdirSync(path.join(dir, 'anki', 'media'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'ui', 'wire'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'ui', 'wire', 'lang.c'), langs);
     fs.writeFileSync(path.join(dir, 'anki', 'src', 'voiceActivity.mjs'), voice);
     fs.writeFileSync(path.join(dir, 'anki', 'src', 'reviewLoop.mjs'), loop);
     fs.writeFileSync(path.join(dir, 'anki', 'src', 'anki-loop.js'), 'host();\n');
@@ -83,6 +85,47 @@ test('the build refuses a dependency a card template could not load', () => {
     assert.match(ok.built, /\nconst a = 1;\n/);
     assert.match(ok.built, /\nconst b = a;\n/);
     assert.doesNotMatch(ok.built, /^\s*(import|export)\b/m);
+});
+
+// The card names a language from amgi's code for it (ko is 한국어, zh_cn is 中文), and the
+// table it reads is generated from lang.c, never copied. The oracle is lang.c compiled: the
+// LANGUAGES[] the page and the server are built with, row for row.
+test('the bundle names every language lang.c lists, as lang.c names it', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'amgi-langs-'));
+    const main = path.join(dir, 'main.c');
+    const exe = path.join(dir, 'langs');
+    fs.writeFileSync(
+        main,
+        '#include <stdio.h>\n#include "lang.h"\n' +
+            'int main(void) {\n' +
+            '    for (uint32_t i = 0; i < NLANGUAGES; i++) printf("%s\\t%s\\n", LANGUAGES[i].code, LANGUAGES[i].name);\n' +
+            '    return 0;\n}\n'
+    );
+    const wire = path.join(ROOT, 'ui', 'wire');
+    execFileSync(process.env.CC || 'cc', ['-I', wire, '-o', exe, main, path.join(wire, 'lang.c')]);
+    const compiled = execFileSync(exe, { encoding: 'utf8' })
+        .trim()
+        .split('\n')
+        .map((line) => line.split('\t'));
+    fs.rmSync(dir, { recursive: true });
+
+    const table = bundle.match(/^var AMGI_LANGUAGES = \{\n[\s\S]*?\n\};$/m);
+    assert.ok(table, 'the bundle has no AMGI_LANGUAGES table');
+    const generated = Object.entries(new Function(`${table[0]}\nreturn AMGI_LANGUAGES;`)());
+    assert.ok(compiled.length > 10, `expected lang.c to list many languages, it listed ${compiled.length}`);
+    assert.deepEqual(generated, compiled);
+});
+
+test('the build refuses a language table it cannot read whole', () => {
+    const real = read('ui', 'wire', 'lang.c');
+    const escaped = buildFake('const a = 1;\n', 'const b = 1;\n', real.replace('"Español"', '"Espa\\u00f1ol"'));
+    assert.notEqual(escaped.run.status, 0);
+    assert.match(escaped.run.stderr, /lang\.c:\d+: a LANGUAGES row this build cannot read/);
+    assert.equal(escaped.built, null, 'and writes nothing');
+    const missing = buildFake('const a = 1;\n', 'const b = 1;\n', real.replace('LANGUAGES[] = {', 'LANGS[] = {'));
+    assert.notEqual(missing.run.status, 0);
+    assert.match(missing.run.stderr, /no LANGUAGES table found/);
+    assert.equal(missing.built, null, 'and writes nothing');
 });
 
 // Anki decides which files to carry into an .apkg by scanning templates and
