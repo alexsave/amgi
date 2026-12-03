@@ -31,8 +31,9 @@
          as on the forward card. On this card that is the language the learner
          already knows, and the status line names it (anki-loop.js's
          languageName). A language is not the answer, so it is safe on this
-         side. -->
-    <span hidden data-amgi-back-language>{{text:CueLanguage}}</span>
+         side. It is inside the prompt recording's section so that the
+         recording alone decides whether Anki makes this card, as below. -->
+    <span hidden data-amgi-back-language>{{#TargetAudio}}{{text:CueLanguage}}{{/TargetAudio}}</span>
 
     <!-- The prompt slot holds the LEARNING language's recording on this card.
          The loop plays whatever is in this slot first and opens the microphone

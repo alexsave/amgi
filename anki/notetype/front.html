@@ -24,8 +24,10 @@
 
     <!-- The language to answer in, which the status line names in that
          language (anki-loop.js's languageName). A language is not the answer,
-         so it is safe on this side. -->
-    <span hidden data-amgi-back-language>{{text:TargetLanguage}}</span>
+         so it is safe on this side. It is inside the cue audio's section so
+         that the cue audio alone decides whether Anki makes this card: Anki
+         makes a card wherever its front renders a field. -->
+    <span hidden data-amgi-back-language>{{#CueAudio}}{{text:TargetLanguage}}{{/CueAudio}}</span>
 
     <!-- Anki plays a sound tag through its own player, which gives a template
          no way to know when playback ended. The field holds an ordinary HTML
