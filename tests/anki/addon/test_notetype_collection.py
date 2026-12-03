@@ -101,7 +101,9 @@ class EnsureNotetypeTests(unittest.TestCase):
 
     def test_each_side_knows_its_own_language(self):
         # TargetLanguage is the language of Target and CueLanguage the language of Cue: neither is
-        # "the" language of the note. Both answer sides mark the Target text with TargetLanguage.
+        # "the" language of the note. Each card carries the language of its own back in its one
+        # data-amgi-back-language span, on both sides: Target's on the forward card, Cue's on the
+        # reversed one, whose back still marks the Target text with TargetLanguage.
         notetype.ensure_notetype(self.col, self.assets)
         found = self.col.models.by_name(notetype.NOTETYPE_NAME)
         self.assertEqual(
@@ -116,9 +118,12 @@ class EnsureNotetypeTests(unittest.TestCase):
         note["TargetLanguage"] = "ko"
         note["CueLanguage"] = "en"
         self.col.add_note(note, self.col.decks.id("amgi test"))
-        forward, reverse = (card.render_output().answer_text for card in note.cards())
-        self.assertIn('lang="ko">안녕하세요<', forward)
-        self.assertIn('lang="ko">안녕하세요<', reverse)
+        forward, reverse = (card.render_output() for card in note.cards())
+        for side in (forward.question_text, forward.answer_text):
+            self.assertIn("<span hidden data-amgi-back-language>ko</span>", side)
+        for side in (reverse.question_text, reverse.answer_text):
+            self.assertIn("<span hidden data-amgi-back-language>en</span>", side)
+        self.assertIn('lang="ko">안녕하세요<', reverse.answer_text)
 
     def test_the_front_never_contains_the_answer(self):
         # The one property of this note type that actually matters for
