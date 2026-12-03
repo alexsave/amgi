@@ -1497,13 +1497,8 @@ function bootFront(root) {
             // micTimeoutMs wait on every single card, thirty times in a row,
             // instead of once per session.
             store.micUnavailable = true;
-            // Said once, plainly, and then the card carries on without it - not
-            // repeated on every subsequent card, which used to make a single
-            // known fact look like a fresh error each time.
-            if (!store.micNoteShown) {
-                store.micNoteShown = true;
-                ui.note('No microphone here - press space when you have answered out loud.');
-            }
+            // The status line ("Say it in ..., then press space.") is the whole
+            // instruction, so no note is added under it.
         },
         reveal: function (result) {
             rememberRecording(result.recording);

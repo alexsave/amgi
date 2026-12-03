@@ -568,7 +568,7 @@ async function withoutMicrophone(browser, port, logs) {
     }));
     check('the card does not reveal itself without a microphone', waiting.commands === 0);
     check('the answer text is still nowhere in the DOM', !waiting.text.includes(CARDS[0].Target));
-    check('the learner is told what to do', waiting.noteShown && /space/i.test(waiting.note), waiting.note);
+    check('the status line is the only instruction: no note under it', !waiting.noteShown && waiting.note.trim() === '', waiting.note);
     // Honesty in the other direction: no microphone, no claim of one.
     const noMic = await statusLine(page);
     check('the badge never claims a microphone that was never opened', !noMic.badge && noMic.hint === null, JSON.stringify(noMic));
@@ -664,7 +664,7 @@ async function withHangingMicrophone(browser, port, logs) {
     }));
     check('the card does not reveal itself once it falls back', waiting.commands === 0);
     check('the answer text is still nowhere in the DOM', !waiting.text.includes(CARDS[0].Target));
-    check('the learner is told what to do', waiting.noteShown && /space/i.test(waiting.note), waiting.note);
+    check('the status line is the only instruction: no note under it', !waiting.noteShown && waiting.note.trim() === '', waiting.note);
 
     await page.keyboard.press('Space');
     await waitFor(page, () => window.phaseIs('answer'), { label: 'space to reveal after the fallback' });
@@ -701,7 +701,7 @@ async function withHangingMicrophone(browser, port, logs) {
         JSON.stringify(secondCardPhases)
     );
     const secondNote = await page.evaluate(() => document.querySelector('[data-amgi-note]').textContent.trim());
-    check('the "no microphone" note is said once, not on every card', secondNote === '', secondNote);
+    check('and the next card has no note under its status line either', secondNote === '', secondNote);
 
     const leaks = await page.evaluate(() => window.harness.leaks);
     check('the answer never appeared early', leaks.length === 0, JSON.stringify(leaks));
@@ -1119,8 +1119,8 @@ async function withoutAudioContext(browser, port, logs) {
 
     await waitFor(page, () => window.phaseIs('waiting'), { label: 'the no-microphone phase (no AudioContext at all)' });
     check(
-        'no microphone is offered without Web Audio, and the card asks the learner to press space',
-        await page.evaluate(() => /space/i.test(document.querySelector('[data-amgi-note]').textContent))
+        'no microphone is offered without Web Audio, and the status line asks the learner to press space',
+        await page.evaluate(() => /space/i.test(document.querySelector('[data-amgi-status-text]').textContent))
     );
 
     await page.keyboard.press('Space');

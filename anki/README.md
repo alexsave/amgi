@@ -214,7 +214,7 @@ It checks, across five sessions (with a microphone, with one that refuses outrig
 - the native audio plays on the answer side and the learner's own recording is offered for replay,
 - the card draws no grading buttons of its own, and space/1 do nothing at all on the answer side (see "Keys" above) - grading is simulated the way Anki's own native shortcut actually reaches the card, a direct `pycmd("ease1")`/`pycmd("ease3")` that never touches the template,
 - a card with no cue audio never asks for the microphone at all, and tells the learner it has no audio yet rather than opening a mic onto nothing,
-- a remembered mic refusal is not re-asked on the next card - no second "Asking for the microphone..." phase, and the "no microphone" note is said once per session, not on every card,
+- a remembered mic refusal is not re-asked on the next card - no second "Asking for the microphone..." phase, and no card adds a note under the status line, whose "Say it in ..., then press space." is the whole instruction,
 - with `getUserMedia` rejecting, the card holds at "press space", reveals on space, plays the native audio, hides "Hear yourself" and still grades,
 - and with `getUserMedia` never settling at all (neither resolving nor rejecting - real Qt 6.11 desktop behaviour, see below), the same fallback is reached once `micTimeoutMs` elapses instead of hanging the card forever.
 
