@@ -10,7 +10,7 @@ const clean = (source) =>
 
 const config = [
     {
-        ignores: ['node_modules/**', 'ui/out/**', 'cdom/**', 'cbase/**', '.e2e/**'],
+        ignores: ['node_modules/**', 'ui/out/**', 'cdom/**', 'cbase/**', '.e2e/**', '.claude/**'],
     },
     js.configs.recommended,
     {
