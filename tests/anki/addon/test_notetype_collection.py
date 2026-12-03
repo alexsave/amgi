@@ -297,6 +297,30 @@ class ReverseCardTests(unittest.TestCase):
         )
         self.assertEqual(len(note.cards()), 1)
 
+    def test_a_note_with_a_language_and_no_cue_audio_gets_no_forward_card(self):
+        # The front names the language it is answered in, and the language is
+        # filled on every note amgi makes: named outside the CueAudio guard, it
+        # alone would make the forward front non-empty, and Anki a forward card
+        # with nothing to play.
+        note = self._note(
+            Cue="hello",
+            CueAudio="",
+            Target="안녕하세요",
+            TargetAudio='<audio src="target.mp3"></audio>',
+            Language="ko",
+        )
+        self.assertEqual([card.ord for card in note.cards()], [1])
+
+    def test_a_note_with_a_language_and_no_target_audio_gets_no_reverse_card(self):
+        note = self._note(
+            Cue="hello",
+            CueAudio='<audio src="cue.mp3"></audio>',
+            Target="안녕하세요",
+            TargetAudio="",
+            Language="ko",
+        )
+        self.assertEqual([card.ord for card in note.cards()], [0])
+
     def test_adding_the_recording_later_creates_the_reverse_card(self):
         note = self._note(
             Cue="hello",
