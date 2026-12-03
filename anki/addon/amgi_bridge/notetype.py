@@ -49,7 +49,7 @@ NOTETYPE_NAME = "amgi Listening"
 # Order matters to a human opening Fields..., not to the templates, which
 # address fields by name. Cue/Target rather than Prompt/Answer: see
 # anki/README.md for the rename and how to migrate a deck off the old names.
-FIELD_NAMES = ("Cue", "CueAudio", "Target", "TargetAudio", "Language", "Notes")
+FIELD_NAMES = ("Cue", "CueAudio", "Target", "TargetAudio", "TargetLanguage", "CueLanguage", "Notes")
 
 # Two cards per note, and the pair is the whole point: one asks you to
 # produce the language you are learning, the other asks you to understand it.

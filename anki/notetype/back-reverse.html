@@ -13,11 +13,11 @@
     </div>
 
     <!-- The language of this card's back, the one the learner already knows:
-         no field of the note holds it yet, so it is empty, and the phrase in it
-         gets no lang. See anki-loop.js's applyLanguage. -->
-    <span hidden data-amgi-back-language></span>
+         the loop sets the phrase's lang from it as a valid tag. See
+         anki-loop.js's applyLanguage. -->
+    <span hidden data-amgi-back-language>{{text:CueLanguage}}</span>
     <div class="amgi-text amgi-text-target" data-amgi-in-back-language>{{Cue}}</div>
-    <div class="amgi-text amgi-text-cue" lang="{{Language}}">{{Target}}</div>
+    <div class="amgi-text amgi-text-cue" lang="{{TargetLanguage}}">{{Target}}</div>
     {{#Notes}}<div class="amgi-text amgi-text-notes">{{Notes}}</div>{{/Notes}}
 
     <div class="amgi-slot" data-amgi-cue-audio>{{TargetAudio}}</div>

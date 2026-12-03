@@ -80,7 +80,8 @@ class EnsureNotetypeTests(unittest.TestCase):
         note["CueAudio"] = '<audio src="cue.mp3"></audio>'
         note["Target"] = "이번 주말에 친구를 만날 거예요."
         note["TargetAudio"] = '<audio src="target.mp3"></audio>'
-        note["Language"] = "ko"
+        note["TargetLanguage"] = "ko"
+        note["CueLanguage"] = "en"
         self.col.add_note(note, self.col.decks.id("amgi test"))
 
         # Two cards, one per direction, off the same note.
@@ -97,6 +98,32 @@ class EnsureNotetypeTests(unittest.TestCase):
         self.assertIn("target.mp3", reverse.question_text)
         self.assertNotIn("cue.mp3", reverse.question_text)
         self.assertIn("I'm meeting a friend this weekend.", reverse.answer_text)
+
+    def test_each_side_knows_its_own_language(self):
+        # TargetLanguage is the language of Target and CueLanguage the language of Cue: neither is
+        # "the" language of the note. Each card carries the language of its own back in its one
+        # data-amgi-back-language span, on both sides: Target's on the forward card, Cue's on the
+        # reversed one, whose back still marks the Target text with TargetLanguage.
+        notetype.ensure_notetype(self.col, self.assets)
+        found = self.col.models.by_name(notetype.NOTETYPE_NAME)
+        self.assertEqual(
+            [f["name"] for f in found["flds"]],
+            ["Cue", "CueAudio", "Target", "TargetAudio", "TargetLanguage", "CueLanguage", "Notes"],
+        )
+        note = self.col.new_note(found)
+        note["Cue"] = "hello"
+        note["CueAudio"] = '<audio src="cue.mp3"></audio>'
+        note["Target"] = "안녕하세요"
+        note["TargetAudio"] = '<audio src="target.mp3"></audio>'
+        note["TargetLanguage"] = "ko"
+        note["CueLanguage"] = "en"
+        self.col.add_note(note, self.col.decks.id("amgi test"))
+        forward, reverse = (card.render_output() for card in note.cards())
+        for side in (forward.question_text, forward.answer_text):
+            self.assertIn("<span hidden data-amgi-back-language>ko</span>", side)
+        for side in (reverse.question_text, reverse.answer_text):
+            self.assertIn("<span hidden data-amgi-back-language>en</span>", side)
+        self.assertIn('lang="ko">안녕하세요<', reverse.answer_text)
 
     def test_the_front_never_contains_the_answer(self):
         # The one property of this note type that actually matters for
@@ -297,29 +324,17 @@ class ReverseCardTests(unittest.TestCase):
         )
         self.assertEqual(len(note.cards()), 1)
 
-    def test_a_note_with_a_language_and_no_cue_audio_gets_no_forward_card(self):
-        # The front names the language it is answered in, and the language is
-        # filled on every note amgi makes: named outside the CueAudio guard, it
-        # alone would make the forward front non-empty, and Anki a forward card
-        # with nothing to play.
-        note = self._note(
-            Cue="hello",
-            CueAudio="",
-            Target="안녕하세요",
-            TargetAudio='<audio src="target.mp3"></audio>',
-            Language="ko",
-        )
-        self.assertEqual([card.ord for card in note.cards()], [1])
-
-    def test_a_note_with_a_language_and_no_target_audio_gets_no_reverse_card(self):
-        note = self._note(
-            Cue="hello",
-            CueAudio='<audio src="cue.mp3"></audio>',
-            Target="안녕하세요",
-            TargetAudio="",
-            Language="ko",
-        )
-        self.assertEqual([card.ord for card in note.cards()], [0])
+    def test_the_languages_alone_make_no_card(self):
+        # amgi fills both language fields on every note, and each front names its back's language:
+        # that must not make a card by itself. Each direction exists only once its prompt recording does.
+        note = self._note(Cue="hello", Target="안녕하세요", TargetLanguage="ko", CueLanguage="en", CueAudio="", TargetAudio="")
+        self.assertEqual([c.ord for c in note.cards()], [0], "only the card Anki always makes for a note")
+        note = self._note(Cue="hello", Target="안녕하세요", TargetLanguage="ko", CueLanguage="en",
+                          CueAudio='<audio src="cue.mp3"></audio>', TargetAudio="")
+        self.assertEqual([c.ord for c in note.cards()], [0], "no reverse card without the learning recording")
+        note = self._note(Cue="hello", Target="안녕하세요", TargetLanguage="ko", CueLanguage="en",
+                          CueAudio="", TargetAudio='<audio src="target.mp3"></audio>')
+        self.assertEqual([c.ord for c in note.cards()], [1], "no forward card without the known-language recording")
 
     def test_adding_the_recording_later_creates_the_reverse_card(self):
         note = self._note(

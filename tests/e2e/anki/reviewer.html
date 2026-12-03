@@ -119,8 +119,9 @@
                 }
             }
 
-            // Anki's field markers: {{Field}}, {{#Field}}...{{/Field}}, and
-            // {{text:Field}}, which is the field with its HTML stripped.
+            // Anki's field markers: {{Field}}, a section {{#Field}}...{{/Field}}
+            // (its inside only when the field is not empty), and {{text:Field}},
+            // which is the field with its HTML stripped.
             function render(template, card) {
                 return template
                     .replace(/\{\{#(\w+)\}\}([\s\S]*?)\{\{\/\1\}\}/g, (all, field, inner) => (card[field] ? inner : ''))

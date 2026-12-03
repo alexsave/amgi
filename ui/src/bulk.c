@@ -275,7 +275,8 @@ static void write_next(void) {
         if (idx.target >= 0) f[idx.target] = (wire_str){r->target.p, r->target.len};
         if (idx.target_audio >= 0) f[idx.target_audio] = (wire_str){r->target_ref.p ? r->target_ref.p : "", r->target_ref.len};
         if (idx.cue_audio >= 0) f[idx.cue_audio] = (wire_str){r->cue_ref.p ? r->cue_ref.p : "", r->cue_ref.len};
-        if (idx.language >= 0) f[idx.language] = (wire_str){langs.learning, zlen(langs.learning)};
+        if (idx.target_language >= 0) f[idx.target_language] = (wire_str){langs.learning, zlen(langs.learning)};
+        if (idx.cue_language >= 0) f[idx.cue_language] = (wire_str){langs.known, zlen(langs.known)};
         notes[k] = (wire_q_note){deck_id, nt->id, {f, nt->nfields}, {0, 0}, {langs.learning, zlen(langs.learning)},
                                  idx.target >= 0 ? idx.target : WIRE_ABSENT, {r->guid, r->guid_len}};
     }

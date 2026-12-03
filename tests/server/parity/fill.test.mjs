@@ -171,7 +171,7 @@ test('the plan, the fill, and the plan again: only amgi\'s own reference is writ
     assert.deepEqual((await r.note(d)).fields, ['<b>잘 가요</b>&nbsp;', `<img src="x.jpg"><audio src="${clipName('잘 가요', 'ko')}"></audio>`]);
     assert.equal((await r.ask('GET', `media/${clipName('안녕하세요', 'ko')}`, null)).status, 200, 'the clip is in the media folder');
     assert.deepEqual((await r.note(empty)).fields, ['<div> </div>&nbsp;', ''], 'a note with nothing to say is not touched');
-    assert.deepEqual((await r.note(listening)).fields.filter(Boolean), ['hello', '안녕', 'ko'], 'neither is a note of another type');
+    assert.deepEqual((await r.note(listening)).fields.filter(Boolean), ['hello', '안녕', 'ko', 'en'], 'neither is a note of another type');
 
     // after the fills: sound asks nothing of d but its form; html asks a and b for theirs
     const sound = await r.plan(deck, q);
@@ -537,7 +537,7 @@ async function standIn(script) {
         const url = req.url;
         if (url === '/api/anki/decks') return send(200, 'decks', { mode: 'direct', decks: [{ id: 7, name: 'Stub', noteCount: 3, known: 'en', learning: 'ko' }] });
         if (url === '/api/anki/notetypes') {
-            return send(200, 'notetypes', { mode: 'direct', notetypes: [{ id: 5, name: 'amgi Listening', fieldNames: ['Cue', 'CueAudio', 'Target', 'TargetAudio', 'Language', 'Notes'], sortFieldIndex: 0 }] });
+            return send(200, 'notetypes', { mode: 'direct', notetypes: [{ id: 5, name: 'amgi Listening', fieldNames: ['Cue', 'CueAudio', 'Target', 'TargetAudio', 'TargetLanguage', 'CueLanguage', 'Notes'], sortFieldIndex: 0 }] });
         }
         if (url === '/api/anki/decks/7/audio-plan') {
             seen.push({ url, q: decode('q_fill', body) });

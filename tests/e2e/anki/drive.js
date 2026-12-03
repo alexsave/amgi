@@ -31,7 +31,8 @@ const CARDS = [
         CueAudio: '<audio src="prompt-1.wav"></audio>',
         Target: '가게는 여섯 시에 문을 닫아요',
         TargetAudio: '<audio src="native-1.wav"></audio>',
-        Language: 'ko',
+        TargetLanguage: 'ko',
+        CueLanguage: 'en',
         Notes: '',
     },
     {
@@ -40,7 +41,8 @@ const CARDS = [
         Target: '明天见',
         TargetAudio: '<audio src="native-2.wav"></audio>',
         // amgi's own code for Mandarin, which is not a BCP-47 tag as written.
-        Language: 'zh_cn',
+        TargetLanguage: 'zh_cn',
+        CueLanguage: 'en',
         Notes: '',
     },
 ];
@@ -287,7 +289,7 @@ async function withMicrophone(browser, port, logs) {
     );
 
     // Told before the mic opens what to do once it does, and in which
-    // language: the note's Language field (ko), named in itself.
+    // language: the note's TargetLanguage field (ko), named in itself.
     await waitFor(page, () => window.phaseIs('prompt'), { label: 'the prompt phase' });
     const duringPrompt = await statusLine(page);
     check(
@@ -509,7 +511,7 @@ async function withMicrophone(browser, port, logs) {
         await page.evaluate(() => JSON.stringify(window.harness.commands.map((c) => c.command)))
     );
 
-    // Second card, a Mandarin note, graded Again this time. Its Language
+    // Second card, a Mandarin note, graded Again this time. Its TargetLanguage
     // field holds amgi's own code, zh_cn, which is not a tag as written.
     await waitFor(page, () => window.harness.renders.length === 3 && window.phaseIs('prompt'), {
         label: 'the second card\'s cue',
@@ -796,10 +798,10 @@ async function hearItAgainWhileRecording(browser, port, logs, direction) {
             return { present: !!button, shown: !!button && !button.hidden, text: button ? button.textContent.trim() : '' };
         });
 
-    // The language named is the answer side's: the note's Language on the
-    // forward card. The reversed card is answered in the language the learner
-    // knows, which the note does not hold, so it names none.
-    const name = direction === 'reversed' ? '' : '한국어';
+    // The language named is the answer side's: the note's TargetLanguage on
+    // the forward card, and its CueLanguage (en) on the reversed one, which is
+    // answered in the language the learner knows.
+    const name = direction === 'reversed' ? 'English' : '한국어';
     await waitFor(page, () => window.phaseIs('prompt'), { label: 'the prompt phase' });
     const duringPrompt = await replay();
     check('the button is not offered while the cue is still playing', duringPrompt.present && !duringPrompt.shown, JSON.stringify(duringPrompt));
@@ -865,14 +867,14 @@ async function hearItAgainWhileRecording(browser, port, logs, direction) {
         await page.evaluate(() => !document.querySelector('[data-amgi-action="replay-you"]').hidden)
     );
     // The hero on the back is the phrase in the back's language, and its lang
-    // comes from that language's one span: the note's Language (ko) on the
-    // forward card, and nothing yet on the reversed one, whose back is the
-    // language the learner knows.
+    // comes from that language's one span: the note's TargetLanguage (ko) on
+    // the forward card, and its CueLanguage (en) on the reversed one, whose
+    // back is the language the learner knows.
     const heroLang = await page.evaluate(() => {
         const el = document.querySelector('[data-amgi-in-back-language]');
         return el ? `${el.className} ${el.getAttribute('lang')}` : 'none';
     });
-    const wantLang = direction === 'reversed' ? 'null' : 'ko';
+    const wantLang = direction === 'reversed' ? 'en' : 'ko';
     check(`the ${direction} back's hero carries lang ${wantLang}`, heroLang === `amgi-text amgi-text-target ${wantLang}`, heroLang);
     await page.close();
 }

@@ -140,9 +140,9 @@ void ensure_notetypes(void);
 const notetype *notetype_by_id(int64_t id);
 const notetype *amgi_notetype(void);     /* "amgi Listening", or 0 */
 /* Where each amgi field sits on a note type (-1 absent), by name, case folded (amgiNotetype.js). */
-typedef struct { int32_t cue, cue_audio, target, target_audio, language, notes; } amgi_fields;
+typedef struct { int32_t cue, cue_audio, target, target_audio, target_language, cue_language, notes; } amgi_fields;
 amgi_fields amgi_fields_of(const text *names, uint32_t n);
-extern const char *const AMGI_FIELD_NAMES[6]; /* in that order: Cue, CueAudio, Target, TargetAudio, Language, Notes */
+extern const char *const AMGI_FIELD_NAMES[7]; /* in that order: Cue, CueAudio, Target, TargetAudio, TargetLanguage, CueLanguage, Notes */
 /* Which field is the text to read and which holds its audio, on any
  * note type (-1: none). sort_field is the note type's sort field, or WIRE_NONE. */
 typedef struct { int32_t text, audio, cue_audio; } field_guess;

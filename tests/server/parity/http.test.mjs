@@ -239,7 +239,7 @@ async function fakeAddon(status, headers, body) {
 }
 
 /**
- * A deck of amgi Listening notes, one for each of `languages` (their Language field), and no stored pair: what a collection holds from
+ * A deck of amgi Listening notes, one for each of `languages` (their TargetLanguage field), and no stored pair: what a collection holds from
  * before decks had one. Made through the collection core directly, since the routes refuse a note for a deck with no pair. The note type
  * must be installed (POST /install) first.
  */
@@ -253,7 +253,7 @@ async function amgiDeckWithNotes(p, name, languages) {
         assert.ok(nt, 'the amgi Listening note type is installed');
         const names = items(nt[4]).map((n) => dec(n).toLowerCase());
         for (const [i, language] of languages.entries()) {
-            const fields = names.map((n) => ({ cue: `line ${i}`, target: `줄 ${i}`, language }[n] ?? ''));
+            const fields = names.map((n) => ({ cue: `line ${i}`, target: `줄 ${i}`, targetlanguage: language }[n] ?? ''));
             const added = await impl.cmd(`addNote ${noteTokens({ deckId, notetypeId: Number(nt[0]), fields })}`);
             assert.ok(added.startsWith('ok '), `a note is added: ${added}`);
         }
@@ -628,7 +628,7 @@ describe('the HTTP contract: Gemini, against the fake', { concurrency: false }, 
             const detect = (ctx, name, deck) => call(ctx, name, 'POST', `/api/anki/decks/${decks[deck]}/languages/detect`, { headers: h, bases });
             const says = (languages) => controlFake(fake.url, `languages=${languages}`);
 
-            // No key: nothing is asked. The notes' own Language field is the only evidence, and it is a guess for learning, never a stored pair.
+            // No key: nothing is asked. The notes' own TargetLanguage field is the only evidence, and it is a guess for learning, never a stored pair.
             await detect(none, 'detect, no key: amgi notes that agree', 'Seoul');
             await detect(none, 'detect, no key: amgi notes that disagree', 'Mixed');
             await detect(none, 'detect, no key: other notes', 'Existing');
@@ -656,7 +656,7 @@ describe('the HTTP contract: Gemini, against the fake', { concurrency: false }, 
             await detect(gemini, 'detect, Gemini agrees with the notes', 'Seoul');
             await call(gemini, 'detect: the deck list at the end', 'GET', '/api/anki/decks', { headers: h, bases });
 
-            // A note added to a deck whose Language field is empty takes the deck's learning language.
+            // A note added with its TargetLanguage and CueLanguage fields empty takes the deck's learning and known languages.
             const types = (await call(gemini, 'detect: notetypes', 'GET', '/api/anki/notetypes', { headers: h, bases })).decoded.notetypes;
             const listening = types.find((n) => n.name === 'amgi Listening');
             const at = (name) => listening.fieldNames.findIndex((n) => n.toLowerCase() === name);

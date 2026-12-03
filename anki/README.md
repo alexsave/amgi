@@ -32,7 +32,8 @@ anki/
    | `CueAudio` | the audio played first, before the microphone opens, as an HTML media reference | yes |
    | `Target` | the target-language phrase, shown as the hero on the answer side | no |
    | `TargetAudio` | the native audio of the target phrase, played on reveal | yes |
-   | `Language` | the target phrase's language, as amgi's code for it (`ko`, `ja`, `zh_cn`, ...; the list is `ui/wire/lang.c`) or any BCP-47 tag: the front names it, and it sets the phrase's `lang` | no |
+   | `TargetLanguage` | the language of `Target`, as amgi's code for it (`ko`, `ja`, `zh_cn`, ...; the list is `ui/wire/lang.c`) or any BCP-47 tag: the forward card's front names it as the language to answer in, and it sets the target phrase's `lang` | no |
+   | `CueLanguage` | the language of `Cue`, the one you already know, as the same kind of code (`en`, ...): the reversed card's front names it, and it sets the cue phrase's `lang` there | no |
    | `Notes` | anything extra to show on the answer | no |
 
    Earlier versions of this note type used `Prompt`/`PromptAudio`/`Answer`/`AnswerAudio`.
@@ -109,10 +110,9 @@ The front walks through these phases, and the status line names the language to 
 | No microphone | "Say it in 한국어, then press space." | "Hear it again", "Show answer" |
 
 The language named is the one on the card's back, and every template carries its code in one hidden `<span hidden data-amgi-back-language>`, the only place the loop reads it from.
-The forward card fills it with the note's `Language`.
+The forward card fills it with the note's `TargetLanguage`, and the reversed card, answered in the language the learner already knows, with its `CueLanguage`.
 amgi's own codes are named from `ui/wire/lang.c`'s table, which `tools/build-loop.sh` writes into `_amgi-loop.js`; any other tag is named by the browser's `Intl.DisplayNames`, with its first letter capitalised, and a value that is not a tag is shown as written.
-The reversed card is answered in the language the learner already knows, which no field of the note holds yet, so it names no language: "Listen to the phrase, then say it" and "Speak the translation".
-An empty `Language` reads the same way on the forward card.
+An empty field names no language: "Listen to the phrase, then say it" and "Speak the translation".
 
 On the answer side the target phrase is set large across the card's width, in balanced lines, and Korean breaks only between words.
 The phrase in the back's language carries that span's code as its `lang`, as a valid tag (`zh_cn` is written `zh-CN`), set by the loop rather than written raw into the template.

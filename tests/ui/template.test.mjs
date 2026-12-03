@@ -37,8 +37,8 @@ function c(fn, s) {
 }
 const NAMES = c(9, '').split('\x1f');
 const fieldsOf = (names) => {
-    const [cue, cueAudio, target, targetAudio, language, notes] = c(8, names.join('\x1f')).split(',').map(Number);
-    return { cue, cueAudio, target, targetAudio, language, notes };
+    const [cue, cueAudio, target, targetAudio, targetLanguage, cueLanguage, notes] = c(8, names.join('\x1f')).split(',').map(Number);
+    return { cue, cueAudio, target, targetAudio, targetLanguage, cueLanguage, notes };
 };
 
 /** Every {{Field}} (and {{#Field}}) the template's own markup reads. */
@@ -48,7 +48,7 @@ function fieldsReferencedBy(templateFile) {
 }
 
 // The note type's field order, exactly as anki/README.md's install step documents it.
-const ORDER = ['Cue', 'CueAudio', 'Target', 'TargetAudio', 'Language', 'Notes'];
+const ORDER = ['Cue', 'CueAudio', 'Target', 'TargetAudio', 'TargetLanguage', 'CueLanguage', 'Notes'];
 
 describe('a note the app writes for the amgi Listening note type', () => {
     test('the names the app looks for are the names the templates read', () => {
@@ -61,10 +61,12 @@ describe('a note the app writes for the amgi Listening note type', () => {
     });
 
     test('each field is found by its name, never by its position, and case folded', () => {
-        assert.deepEqual(fieldsOf(ORDER), { cue: 0, cueAudio: 1, target: 2, targetAudio: 3, language: 4, notes: 5 });
-        const moved = ['notes', 'TARGETAUDIO', 'target', 'Language', 'cueaudio', 'Cue'];
-        assert.deepEqual(fieldsOf(moved), { cue: 5, cueAudio: 4, target: 2, targetAudio: 1, language: 3, notes: 0 });
-        assert.deepEqual(fieldsOf(['Front', 'Back']), { cue: -1, cueAudio: -1, target: -1, targetAudio: -1, language: -1, notes: -1 });
+        assert.deepEqual(fieldsOf(ORDER), { cue: 0, cueAudio: 1, target: 2, targetAudio: 3, targetLanguage: 4, cueLanguage: 5, notes: 6 });
+        const moved = ['notes', 'TARGETAUDIO', 'cuelanguage', 'target', 'TargetLanguage', 'cueaudio', 'Cue'];
+        assert.deepEqual(fieldsOf(moved), { cue: 6, cueAudio: 5, target: 3, targetAudio: 1, targetLanguage: 4, cueLanguage: 2, notes: 0 });
+        assert.deepEqual(fieldsOf(['Front', 'Back']), {
+            cue: -1, cueAudio: -1, target: -1, targetAudio: -1, targetLanguage: -1, cueLanguage: -1, notes: -1,
+        });
     });
 
     test('CueAudio gets the known-language clip and TargetAudio the learning-language one, as html references', () => {

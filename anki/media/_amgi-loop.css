@@ -312,7 +312,7 @@
    - the product's whole thesis is listening and speaking the target
    language before reading it, and the one place this card lets you read
    should show that language biggest. `lang` (set from the note's own
-   Language field, see back.html) is what actually protects CJK glyph shapes
+   TargetLanguage field, see back.html) is what actually protects CJK glyph shapes
    from the platform's own script-guessing; the font stack in styling.css is
    the fallback for wherever that isn't enough on its own.
 

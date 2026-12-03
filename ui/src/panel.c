@@ -110,7 +110,8 @@ void panel_build(cd_region *editor, int64_t id, const wire_strs *f, const text *
     idx.cue_audio = field_or_none(idx.cue_audio);
     idx.target = field_or_none(idx.target);
     idx.target_audio = field_or_none(idx.target_audio);
-    idx.language = field_or_none(idx.language);
+    idx.target_language = field_or_none(idx.target_language);
+    idx.cue_language = field_or_none(idx.cue_language);
     idx.notes = field_or_none(idx.notes);
     busy = deleting = 0;
     text_free(&error);
