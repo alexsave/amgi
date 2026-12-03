@@ -28,6 +28,7 @@ static const struct { const char *code, *guidance; } REGISTER_POLICIES[] = {
     {"pt", "European Portuguese chooses a form of address on every card that addresses someone. Default to the polite third person (o senhor / a senhora, or the bare third-person verb without a pronoun), which is what a stranger expects in Portugal. Use tu only when the input itself implies closeness. Avoid bare \"você\", which is not neutral in European Portuguese."},
     {"ru", "Russian chooses a second person on every card that addresses someone. Default to вы for a single listener. Use ты only when the input itself implies closeness (a friend, a child, a family member)."},
     {"pl", "Polish chooses a form of address on every card that addresses someone. Default to Pan / Pani with the third-person verb, which is what a stranger expects, choosing by the listener's gender where the input shows it; where it does not, use a form that needs no gender (proszę with an infinitive, or an impersonal sentence) rather than guessing. Use ty only when the input itself implies closeness (a friend, a child, a family member)."},
+    {"uk", "Ukrainian chooses a second person on every card that addresses someone. Default to ви for a single listener. Use ти only when the input itself implies closeness (a friend, a child, a family member)."},
     {"tr", "Turkish chooses a second person on every card that addresses someone. Default to siz for a single listener. Use sen only when the input itself implies closeness."},
     {"vi", "Vietnamese encodes the relationship in the pronouns themselves. Default to tôi for the speaker and anh / chị for an adult listener, which is neutral and safe with a stranger. Follow the input when it names the relationship (em, bạn, con, ông, bà)."},
     {"hi", "Hindi chooses a second person on every card that addresses someone. Default to आप with plural-verb agreement. Use तुम only when the input itself implies closeness, and never तू."},
@@ -45,6 +46,7 @@ static const struct { const char *code, *variety; } LANGUAGE_VARIETIES[] = {
     {"zh_hk", "Colloquial Cantonese as spoken in Hong Kong, written the way it is spoken (traditional characters, Cantonese vocabulary and particles - not Standard Written Chinese)."},
     {"ja", "Standard Tokyo Japanese."},
     {"ko", "Standard Seoul Korean."},
+    {"uk", "Standard literary Ukrainian, with Ukrainian vocabulary rather than Russian loans or Surzhyk."},
     {"bn", "Standard colloquial Bengali (চলিত ভাষা), not the literary সাধু ভাষা."},
     {"nl", "Standard Dutch as spoken in the Netherlands, not Belgian Dutch (Flemish)."},
     {"en", "Neutral, widely understood English."},
@@ -115,7 +117,7 @@ int card_reading_is_ambiguous(arena *a, str language) {
 static int native_scripts(str code, UScriptCode out[3]) {
     static const struct { const char *code; UScriptCode s[3]; int n; } P[] = {
         {"ko", {USCRIPT_HANGUL}, 1}, {"ja", {USCRIPT_HIRAGANA, USCRIPT_KATAKANA, USCRIPT_HAN}, 3},
-        {"zh_cn", {USCRIPT_HAN}, 1}, {"zh_hk", {USCRIPT_HAN}, 1}, {"ru", {USCRIPT_CYRILLIC}, 1},
+        {"zh_cn", {USCRIPT_HAN}, 1}, {"zh_hk", {USCRIPT_HAN}, 1}, {"ru", {USCRIPT_CYRILLIC}, 1}, {"uk", {USCRIPT_CYRILLIC}, 1},
         {"ar", {USCRIPT_ARABIC}, 1}, {"ur", {USCRIPT_ARABIC}, 1}, {"hi", {USCRIPT_DEVANAGARI}, 1}, {"bn", {USCRIPT_BENGALI}, 1}, {"th", {USCRIPT_THAI}, 1}};
     for (size_t i = 0; i < N(P); i++)
         if (str_eq_c(code, P[i].code)) {

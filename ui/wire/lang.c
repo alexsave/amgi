@@ -12,7 +12,7 @@ const lang_entry LANGUAGES[] = {
     {"th", "ภาษาไทย", "🇹🇭", "Thai"}, {"hi", "हिन्दी", "🇮🇳", "Hindi"},
     {"ur", "اردو", "🇵🇰", "Urdu"}, {"ar", "العربية", "🇸🇦", "Arabic"},
     {"nl", "Nederlands", "🇳🇱", "Dutch"}, {"bn", "বাংলা", "🇧🇩", "Bengali"},
-    {"pl", "Polski", "🇵🇱", "Polish"},
+    {"pl", "Polski", "🇵🇱", "Polish"}, {"uk", "Українська", "🇺🇦", "Ukrainian"},
 };
 const uint32_t NLANGUAGES = sizeof LANGUAGES / sizeof *LANGUAGES;
 

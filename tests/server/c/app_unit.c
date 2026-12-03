@@ -479,7 +479,7 @@ static void test_deck_languages_request(void) {
 static void test_languages(void) {
     /* The 18 codes the page offered before the table moved, in its order, then the languages added since. */
     static const char *const CODES[] = {"en", "zh_cn", "es", "fr", "pt", "ru", "id", "de", "ja",
-                                        "tr", "zh_hk", "vi", "ko", "it", "th", "hi", "ur", "ar", "nl", "bn", "pl"};
+                                        "tr", "zh_hk", "vi", "ko", "it", "th", "hi", "ur", "ar", "nl", "bn", "pl", "uk"};
     CHECK(NLANGUAGES == sizeof CODES / sizeof *CODES, "%u languages", NLANGUAGES);
     for (uint32_t i = 0; i < NLANGUAGES && i < sizeof CODES / sizeof *CODES; i++)
         CHECK(!strcmp(LANGUAGES[i].code, CODES[i]), "language %u is %s, not %s", i, LANGUAGES[i].code, CODES[i]);
@@ -493,6 +493,9 @@ static void test_languages(void) {
     CHECK(card_uses_non_latin_script(&a, S("bn")) && card_has_native_script(&a, S("আমি ভাত খাই"), S("bn")) &&
               !card_has_native_script(&a, S("ami bhat khai"), S("bn")) && !card_has_native_script(&a, S("मैं चावल खाता हूँ"), S("bn")),
           "Bengali is written in Bengali script, not Latin or Devanagari");
+    CHECK(card_uses_non_latin_script(&a, S("uk")) && card_has_native_script(&a, S("Дякую, до побачення"), S("uk")) &&
+              !card_has_native_script(&a, S("Dyakuyu, do pobachennya"), S("uk")),
+          "Ukrainian is written in Cyrillic, not Latin");
     ar_free(&a);
     CHECK(lang_known("ko", 2) && lang_known("zh_cn", 5) && !lang_known("zh", 2) && !lang_known("KO", 2) && !lang_known("", 0) &&
             !lang_known("ko ", 3) && !lang_known("kox", 3) && !lang_known("xx", 2),
