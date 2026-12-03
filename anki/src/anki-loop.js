@@ -236,7 +236,15 @@ function microphone() {
     if (!media || typeof media.getUserMedia !== 'function') {
         return Promise.reject(new Error('this Anki client does not expose a microphone to cards'));
     }
-    return media.getUserMedia({ audio: true }).then(function (stream) {
+    // Echo cancellation off, because Chromium's echo canceller takes the page's
+    // playback as its reference signal, and closing the microphone tears that
+    // down under whatever is playing: the answer clip that starts as the turn
+    // ends lost 10 to 130ms of output about a second in, every turn, in real
+    // Anki 26.09.5, with a real or a fake microphone alike. The canceller has
+    // nothing to do here anyway, since the card never plays into an open
+    // microphone (the replay closes it first). Noise suppression and gain
+    // control stay on: the voice detector and "Hear yourself" are tuned on them.
+    return media.getUserMedia({ audio: { echoCancellation: false } }).then(function (stream) {
         var context = ensureAudioContext();
         if (!context) {
             stream.getTracks().forEach(function (track) {

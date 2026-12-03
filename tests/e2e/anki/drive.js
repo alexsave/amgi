@@ -248,6 +248,15 @@ async function withMicrophone(browser, port, logs) {
     // 500ms of room tone, 1500ms of "speech", then silence: the detector should
     // end the turn 1200ms into the silence.
     await page.evaluateOnNewDocument(fakeVoiceScript({ leadMs: 500, speechMs: 1500 }));
+    // What the card asks the microphone for (see anki-loop.js's microphone()).
+    await page.evaluateOnNewDocument(() => {
+        window.__micConstraints = [];
+        const ask = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+        navigator.mediaDevices.getUserMedia = (constraints) => {
+            window.__micConstraints.push(JSON.stringify(constraints));
+            return ask(constraints);
+        };
+    });
     await startReview(page, port);
 
     check(
@@ -275,6 +284,15 @@ async function withMicrophone(browser, port, logs) {
     await waitFor(page, () => window.phaseIs('listening'), { label: 'the microphone to open' });
     const openedAt = Date.now();
     check('the microphone opens by itself after the prompt', true);
+    // Chromium's echo canceller takes the page's playback as its reference,
+    // and closing the microphone cut 10 to 130ms out of the answer clip that
+    // starts as the turn ends, measured at the output of real Anki 26.09.5.
+    const asked = await page.evaluate(() => window.__micConstraints);
+    check(
+        'the microphone is asked for with echo cancellation off',
+        asked.length > 0 && asked.every((c) => JSON.parse(c).audio && JSON.parse(c).audio.echoCancellation === false),
+        JSON.stringify(asked)
+    );
 
     // The callout is honest by construction (reviewLoop.mjs's listen() only
     // ever runs after openMic() has resolved with a live stream), not just by
