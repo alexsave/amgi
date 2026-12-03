@@ -80,7 +80,8 @@ class EnsureNotetypeTests(unittest.TestCase):
         note["CueAudio"] = '<audio src="cue.mp3"></audio>'
         note["Target"] = "이번 주말에 친구를 만날 거예요."
         note["TargetAudio"] = '<audio src="target.mp3"></audio>'
-        note["Language"] = "ko"
+        note["TargetLanguage"] = "ko"
+        note["CueLanguage"] = "en"
         self.col.add_note(note, self.col.decks.id("amgi test"))
 
         # Two cards, one per direction, off the same note.
@@ -97,6 +98,27 @@ class EnsureNotetypeTests(unittest.TestCase):
         self.assertIn("target.mp3", reverse.question_text)
         self.assertNotIn("cue.mp3", reverse.question_text)
         self.assertIn("I'm meeting a friend this weekend.", reverse.answer_text)
+
+    def test_each_side_knows_its_own_language(self):
+        # TargetLanguage is the language of Target and CueLanguage the language of Cue: neither is
+        # "the" language of the note. Both answer sides mark the Target text with TargetLanguage.
+        notetype.ensure_notetype(self.col, self.assets)
+        found = self.col.models.by_name(notetype.NOTETYPE_NAME)
+        self.assertEqual(
+            [f["name"] for f in found["flds"]],
+            ["Cue", "CueAudio", "Target", "TargetAudio", "TargetLanguage", "CueLanguage", "Notes"],
+        )
+        note = self.col.new_note(found)
+        note["Cue"] = "hello"
+        note["CueAudio"] = '<audio src="cue.mp3"></audio>'
+        note["Target"] = "안녕하세요"
+        note["TargetAudio"] = '<audio src="target.mp3"></audio>'
+        note["TargetLanguage"] = "ko"
+        note["CueLanguage"] = "en"
+        self.col.add_note(note, self.col.decks.id("amgi test"))
+        forward, reverse = (card.render_output().answer_text for card in note.cards())
+        self.assertIn('lang="ko">안녕하세요<', forward)
+        self.assertIn('lang="ko">안녕하세요<', reverse)
 
     def test_the_front_never_contains_the_answer(self):
         # The one property of this note type that actually matters for

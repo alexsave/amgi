@@ -2,7 +2,7 @@
  * certain (the order of truth is the design's: deck-languages-design.md, "A deck with no pair").
  *
  *   a. the deck has a pair: it is the answer, found_by "stored", and nothing is read or asked.
- *   b. the deck's own notes: when the amgi Listening note type's Language field says one known code in every note that has
+ *   b. the deck's own notes: when the amgi Listening note type's TargetLanguage field says one known code in every note that has
  *      one, that is the learning language as FACT. No guess is involved.
  *   c. one text request to the cards' model (cards.c card_detect_deck_languages) when a key is set and the deck has a note. The
  *      answer is stored only when it is high confidence, both codes are the language table's, they differ, and learning is the
@@ -31,11 +31,11 @@ static str notes_fact(arena *a, const amgi_ops *o, double deck, const col_notety
         if (str_eq_c(nts[i].name, AMGI_NOTETYPE_NAME)) nt = &nts[i];
     if (!nt) return S("");
     amgi_fields idx = amgi_field_indexes(a, nt);
-    if (idx.language < 0) return S("");
+    if (idx.target_language < 0) return S("");
     str *values;
     size_t n;
     col_err e = {0};
-    if (ops_field_values(a, o, deck, (double)nt->id, idx.language, &values, &n, &e)) return S("");
+    if (ops_field_values(a, o, deck, (double)nt->id, idx.target_language, &values, &n, &e)) return S("");
     str fact = S("");
     for (size_t i = 0; i < n; i++) {
         str v = js_trim(values[i]);

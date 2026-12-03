@@ -57,7 +57,7 @@ test('lines_trim, strip_html, strip_tags, audio_src, has_audio_ref and lines_key
 
 test('guess_fields picks the fields guessFields does', () => {
     const types = [
-        { fieldNames: ['Cue', 'CueAudio', 'Target', 'TargetAudio', 'Language', 'Notes'], sortFieldIndex: 0 },
+        { fieldNames: ['Cue', 'CueAudio', 'Target', 'TargetAudio', 'TargetLanguage', 'CueLanguage', 'Notes'], sortFieldIndex: 0 },
         { fieldNames: ['Front', 'Back'], sortFieldIndex: 0 },
         { fieldNames: ['Korean', 'English', 'Audio'], sortFieldIndex: 1 },
         { fieldNames: ['Expression', 'Meaning', 'Sound', 'Pronunciation'], sortFieldIndex: 0 },

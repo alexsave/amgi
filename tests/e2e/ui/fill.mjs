@@ -82,7 +82,8 @@ def amgi_notes(name, pairs):
     did = deck(name)
     for cue, target in pairs:
         n = col.new_note(amgi)
-        n.fields[f["Cue"]], n.fields[f["Target"]], n.fields[f["Language"]] = cue, target, "ko"
+        n.fields[f["Cue"]], n.fields[f["Target"]] = cue, target
+        n.fields[f["TargetLanguage"]], n.fields[f["CueLanguage"]] = "ko", "en"
         col.add_note(n, did)
 vocab = col.models.new("Vocab")
 for x in ("Word", "Meaning", "Audio"):
