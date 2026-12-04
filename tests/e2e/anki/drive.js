@@ -270,7 +270,7 @@ async function withMicrophone(browser, port, logs) {
     const page = await browser.newPage();
     watch(page, logs);
     // 500ms of room tone, 1500ms of "speech", then silence: the detector should
-    // end the turn 1200ms into the silence.
+    // end the turn 2500ms into the silence.
     await page.evaluateOnNewDocument(fakeVoiceScript({ leadMs: 500, speechMs: 1500 }));
     // What the card asks the microphone for (see anki-loop.js's microphone()).
     await page.evaluateOnNewDocument(() => {
@@ -397,8 +397,8 @@ async function withMicrophone(browser, port, logs) {
     const turnMs = Date.now() - openedAt;
     check(
         'voice activity ends the turn on silence, not on a timeout',
-        turnMs > 2500 && turnMs < 5000,
-        `turn lasted ${turnMs}ms (speech ends at ~2000ms, silence window is 1200ms, the no-speech timeout is 8000ms)`
+        turnMs > 4000 && turnMs < 6500,
+        `turn lasted ${turnMs}ms (speech ends at ~2000ms, silence window is 2500ms, the no-speech timeout is 8000ms)`
     );
 
     // Gone the instant the mic is not live any more, not lingering into the

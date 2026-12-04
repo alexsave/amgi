@@ -20,8 +20,9 @@ export const SPEECH_END_DEFAULTS = {
     maxThreshold: 0.06,
     // Speech must hold above the threshold this long before we believe it.
     speechOnsetMs: 150,
-    // Once speaking, this much quiet ends the turn.
-    silenceMs: 1200,
+    // Once speaking, this much quiet ends the turn. Long enough for a pause
+    // to think mid-sentence: 1200ms cut learners off before they finished.
+    silenceMs: 2500,
     // If the reviewer never says anything, give up and reveal the answer.
     noSpeechTimeoutMs: 8000,
     // Absolute ceiling on a single answer.
