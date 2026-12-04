@@ -209,7 +209,7 @@ It checks, across five sessions (with a microphone, with one that refuses outrig
 - `ko`, `zh_cn` and `zh_hk` are named from lang.c's table, `nl` and `pt-BR` by `Intl`, and a value that is not a tag is shown as written with no `lang`; the Target phrase on the back carries the tag (`zh-CN`, not `zh_cn`),
 - no band of the ridge ever falls faster than 1.6 of its height a second, read every frame from the visualizer itself across the voice going quiet, the turn ending, a clip ending and a replay cutting one clip off for another, and that replay's clip is drawn for as long as it plays,
 - the answer text is nowhere in the DOM while the learner is speaking, and a watcher polling every 25ms and on every mutation never sees it appear before the reveal,
-- voice activity ends the turn about 3.3s after the microphone opens, which is the speech plus the detector's 1200ms of silence, and not the 8s no-speech timeout,
+- voice activity ends the turn about 4.6s after the microphone opens, which is the speech plus the detector's 2500ms of silence, and not the 8s no-speech timeout,
 - the reveal goes through `pycmd("ans")` and nothing is sent before it,
 - the native audio plays on the answer side and the learner's own recording is offered for replay,
 - the card draws no grading buttons of its own, and space/1 do nothing at all on the answer side (see "Keys" above) - grading is simulated the way Anki's own native shortcut actually reaches the card, a direct `pycmd("ease1")`/`pycmd("ease3")` that never touches the template,
